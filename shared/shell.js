@@ -59,6 +59,7 @@ export function boot(game) {
 <dialog class="sheet" id="rules" aria-labelledby="rules-title">
   <h2 id="rules-title" tabindex="-1">${game.rules.title || '규칙도 몰라?'}</h2>
   <p class="snark" id="rules-snark"></p>
+  <button type="button" class="btn quiet small readtoggle" id="btn-read" aria-pressed="false">규칙 글씨 읽기 편하게</button>
   <ol>${game.rules.html}</ol>
   ${game.rules.note ? `<p class="note">${game.rules.note}</p>` : ''}
   <div class="record"><span id="record"></span><button type="button" class="btn quiet" id="btn-reset"${game.practice ? ' hidden' : ''}>전적 지우기</button>
@@ -313,6 +314,15 @@ export function boot(game) {
     el.hidden = false;
     resetBtn.scrollIntoView({ block: 'nearest' });
   }
+  // 읽기 편한 글씨: the rules text only (the list, its notes and figure captions) in the device's plain Korean font; remembered for every game
+  const readBtn = $('btn-read');
+  function setReadable(on) {
+    rulesEl.classList.toggle('readable', on);
+    readBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    readBtn.textContent = on ? '원래 글씨로' : '규칙 글씨 읽기 편하게';
+  }
+  setReadable(store.get('penopi.readable', false) === true);
+  readBtn.addEventListener('click', () => { const on = !rulesEl.classList.contains('readable'); setReadable(on); store.set('penopi.readable', on); });
   $('btn-rules').addEventListener('click', () => {
     $('rules-snark').textContent = talk.line(rulesSeen++ ? 'rulesAgain' : 'rules');
     showRecord();

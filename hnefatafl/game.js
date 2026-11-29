@@ -4,7 +4,7 @@
 import { LINES } from './lines.js';
 import { MOVE_FIGS, CAPTURE_FIGS, KING_FIGS } from './figures.js';
 import { workerClient, TimeoutError } from '../shared/engine.js';
-import { easePlan } from '../shared/ease.js';
+import { easePlan, easeLevel } from '../shared/ease.js';
 import { gridSvg, hopPiece, trail, wipe } from '../shared/sketch.js';
 import { reduced } from '../shared/character.js';
 
@@ -33,8 +33,24 @@ function client() {
   if (!engine) engine = workerClient(new URL('./worker.js', import.meta.url), { type: 'classic' });
   return engine;
 }
+// The defenders have the easier game: engine against engine at the same strength the attackers won 25–29% (7×7) and
+// 16% (11×11). 안 봐줘 stays the full engine on both sides; on 봐줘/많이 봐줘 a defending Penopi gets its own plan, eased by
+// the amount that brought engine-vs-engine games at the same level back to about even (tools/arena-hnefatafl.mjs, CLAUDE.md).
+// [size][level]: depth cap, slip chance and margin, shallow = chance of one move less deep; null = PLANS.hnefatafl of shared/ease.js.
+const DEF_PLANS = {
+  7: [null, { ms: 300, depth: 2, slip: 0.3, margin: 250 }, { ms: 150, depth: 2, shallow: 0.3 }],
+  11: [null, { ms: 300, depth: 2, slip: 0.3, margin: 250 }, null],
+};
+function plan(time) {
+  const lv = Number(easeLevel()) || 0, p = human === 1 ? (DEF_PLANS[n] || DEF_PLANS[7])[lv] : null;
+  if (!p) return easePlan('hnefatafl', time); // 봐주기 (shared/ease.js): full strength, attacking Penopi, or the plan of shared/ease.js
+  const o = { time: p.ms ? Math.min(time, p.ms) : time, depth: p.depth };
+  if (p.shallow && Math.random() < p.shallow) o.depth--;
+  if (p.slip && Math.random() < p.slip) o.slip = { margin: p.margin };
+  return o;
+}
 async function think(time) {
-  const ez = easePlan('hnefatafl', time); time = ez.time; // 봐주기 (shared/ease.js)
+  const ez = plan(time); time = ez.time;
   try {
     return await client().call({ size: n, moves: moves.slice(), time, depth: ez.depth, slip: ez.slip }, { timeout: HARD_LIMIT });
   } catch (err) {

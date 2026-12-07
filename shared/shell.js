@@ -64,6 +64,7 @@ export function boot(game) {
   ${game.rules.note ? `<p class="note">${game.rules.note}</p>` : ''}
   <div class="record"><span id="record"></span><button type="button" class="btn quiet" id="btn-reset"${game.practice ? ' hidden' : ''}>전적 지우기</button>
     <p class="snark" id="reset-snark" aria-live="polite" hidden></p></div>
+  <p class="note fontlic">글꼴 라이선스: <a href="../shared/fonts/OFL.txt" target="_blank" rel="noopener">Gaegu</a> · <a href="../shared/fonts/OFL-ZenKurenaido.txt" target="_blank" rel="noopener">Zen Kurenaido</a> (SIL OFL 1.1)</p>
   <div class="foot"><a class="btn quiet" href="../">다른 게임</a><form method="dialog"><button class="btn small">알겠어</button></form></div>
 </dialog>`);
   const $ = (id) => document.getElementById(id);

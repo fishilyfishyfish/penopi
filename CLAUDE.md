@@ -611,7 +611,8 @@ python3 tools/assemble.py _site                # 배포본 미리 보기
 
 ## 라이선스
 
-- 기본 폰트: Gaegu, SIL Open Font License 1.1 (`shared/fonts/OFL.txt`). LOA_turk에서 쓰던 서브셋 그대로.
+- 기본 폰트: Gaegu, SIL Open Font License 1.1 (`shared/fonts/OFL.txt`, 첫 줄 "Copyright 2018 The Gaegu Project Authors", 폰트 파일 이름 표에도 같은 문구). LOA_turk에서 쓰던 서브셋 그대로. 저장소에 직접 들어 있는 재배포이므로 OFL 문서를 폰트 옆에 둔다(배포본에도 같이 실림).
+  규칙 시트 맨 아래에 "글꼴 라이선스: Gaegu · Zen Kurenaido (SIL OFL 1.1)" 링크(각각 `OFL.txt`·`OFL-ZenKurenaido.txt`, 2026-12-07 사용자 요청). 폰트를 더 넣으면 그 라이선스 문서와 링크도 같이 넣을 것.
 - **이스터에그 폰트**(사용자 요청, 2026-11-19): 사용자가 직접 만든 "페노피" 폰트(한글 11,172자)를 라틴·기호·한글 전부로 잘라 `shared/fonts/Penopi.woff2`(150KB).
   처음엔 기본 폰트로 썼다가(11-16) 기본은 Gaegu로 되돌리고 숨은 스위치로 바꿨다. **로비 제목 "페노피의 보드게임"을 연달아 7번 누르면**(누를 때마다 1.2초 안에) 켜지고 다시 7번이면 꺼진다.
   켜면 모든 페이지가 이 폰트(`<html class="mine">`, `paper.css`의 `--font`)를 쓰고 페노피가 `fontOn`/`fontOff` 대사를 한다. 브라우저에 기억된다(`penopi.font.mine`).

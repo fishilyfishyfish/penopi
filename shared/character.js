@@ -4,9 +4,21 @@
 
 export const NAME = '페노피';
 
+// A knit cap, in winter only (December to February). `?hat=1` / `?hat=0` in the address forces it on / off.
+const winter = (() => {
+  try { const q = new URLSearchParams(location.search).get('hat'); if (q === '1' || q === '0') return q === '1'; } catch (e) { /* no location */ }
+  return [11, 0, 1].includes(new Date().getMonth());
+})();
+const HAT = winter ? `<g class="hat" stroke="#1b1b1b" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M17 17 C18 8 24 3.5 31 3.5 C38 3 45 7 49.5 17 Z" fill="#d9534a"/>
+      <path d="M26 6 C25 9 25 13 26 16 M33 4 C32.5 8 32.5 12 33 16 M40 5 C41 9 42 13 43 16" fill="none" stroke-width="1.4" opacity=".55"/>
+      <rect x="14.5" y="14" width="37" height="8" rx="3.6" transform="rotate(-3 33 18)" fill="#f4efe3"/>
+      <path d="M21 15.5 V21 M26.5 15 V20.5 M32 14.8 V20.4 M37.5 14.6 V20.2 M43 14.5 V20" fill="none" stroke-width="1.2" opacity=".6"/>
+      <circle cx="33.5" cy="3.6" r="3.2" fill="#fdfdfb"/></g>` : '';
+
 export const SVG = `<svg viewBox="0 0 64 90" aria-hidden="true" focusable="false">
     <path d="M8 90 L8 60 C6 38 14 8 28 4 C34 2 40 3 44 6 C52 14 57 34 57 60 L57 90 Z" fill="#fdfdfb" stroke="#1b1b1b" stroke-width="2.4" stroke-linejoin="round"/>
-    <g class="face" fill="none" stroke="#1b1b1b" stroke-width="2" stroke-linecap="round"><circle cx="25" cy="26" r="2"/><circle cx="37" cy="26" r="2"/><path d="M22 41 C27 40 32 37 40 36"/></g></svg>`;
+    <g class="face" fill="none" stroke="#1b1b1b" stroke-width="2" stroke-linecap="round"><circle cx="25" cy="26" r="2"/><circle cx="37" cy="26" r="2"/><path d="M22 41 C27 40 32 37 40 36"/></g>${HAT}</svg>`;
 
 export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 

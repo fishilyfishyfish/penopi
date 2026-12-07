@@ -200,7 +200,7 @@ export default {
     <li><b>바꾸기:</b> 첫 수 다음에 백은 흑의 첫 돌을 자기 것으로 가질 수 있다(판 아래 "바꾸기"). 그 돌은 대각선으로 뒤집은 자리의 백 돌이 되고, 흑이 다시 둔다.
       <span class="aside">먼저 두는 쪽이 너무 유리해서 있는 규칙이야. 그래서 흑은 첫 수를 너무 좋은 데 두면 뺏겨.</span></li>
     <li><b>칸을 한 번 누르면 흐린 돌, 한 번 더 누르면 둔다.</b> 판 크기는 대국 전에 골라.</li>`,
-    note: '처음 만든 사람: 피트 하인(Piet Hein, 1942), 존 내시(John Nash, 1948)가 따로 만들었다.',
+    note: '피트 하인(Piet Hein)이 1942년에, 존 내시(John Nash)가 1948년에 따로 만들었어.',
   },
   debug: () => ({ legal: playing && !state.winner ? state.b.map((x, s) => (x ? -1 : s)).filter((s) => s >= 0) : [], stm: state.stm, human, over: !!state.winner || !playing, playing, plies: moves.length, canSwap: state.canSwap, cells: null }),
   mount(a) {

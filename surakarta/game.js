@@ -218,7 +218,7 @@ export default {
       <span class="aside">그래서 하나라도 앞서면 시간을 끄는 것도 작전이야.</span></li>
     <li><b>팁: 내 말을 고리 위에 세워 두면 다른 말의 길이 막혀.</b>
       <span class="aside">규칙은 아니고 충고야. 근데 고리는 내 편에게도 길이 돼.</span></li>`,
-    note: '수라카르타(Surakarta)는 인도네시아 자바섬에서 전해 오는 전통 게임입니다.',
+    note: '수라카르타(Surakarta)는 인도네시아 자바섬에서 전해 오는 전통 게임이야.',
   },
   debug: () => ({ legal: state.legal.slice(), stm: state.stm, human, over: state.over, playing, plies: moves.length }),
   mount(a) {

@@ -8,7 +8,7 @@ import { BOOK, parseLine } from './book.js';
 import { workerClient, TimeoutError } from '../shared/engine.js';
 import { easePlan } from '../shared/ease.js';
 import { SHAPES } from './pieces.js';
-import { MOVE_FIGS, CASTLE_FIGS, EP_FIG, CHECK_FIGS } from './figures.js';
+import { MOVE_FIGS, CASTLE_FIGS, EP_FIG, CHECK_FIGS, STALE_FIG } from './figures.js';
 import { gridSvg, hopPiece, trail, wipe } from '../shared/sketch.js';
 import { reduced } from '../shared/character.js';
 
@@ -335,7 +335,7 @@ export default {
     <li><b>앙파상:</b> 상대 폰이 두 칸 전진해서 내 폰 바로 옆에 서면, 바로 다음 수에 한 칸만 온 것처럼 대각선으로 잡을 수 있다.${EP_FIG}</li>
     <li><b>승진:</b> 폰이 끝 줄에 닿으면 퀸·룩·비숍·나이트 중 하나로 바꾼다. 판 아래에서 고르면 돼.</li>
     <li><b>무승부:</b> 둘 차례인데 체크는 아니고 둘 수가 없을 때(스테일메이트), 같은 국면이 같은 차례로 세 번 나올 때,
-      양쪽이 50수 동안 잡지도 폰을 움직이지도 않았을 때, 남은 말로는 누구도 메이트할 수 없을 때.</li>`,
+      양쪽이 50수 동안 잡지도 폰을 움직이지도 않았을 때, 남은 말로는 누구도 메이트할 수 없을 때.${STALE_FIG}</li>`,
   },
   debug: () => ({ legal: state.legal.slice(), stm: state.side, human, over: !!state.result, playing,
     plies: moves.length, promo: !!promo, cells: (() => { const c = {}; for (let s = 0; s < 128; s++) if (!(s & 0x88)) c[s] = visual(s); return c; })() }),

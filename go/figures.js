@@ -20,3 +20,9 @@ export const KO_FIGS = figs(
   b5([stone(true, 1, 1), stone(true, 0, 2), stone(true, 1, 3), stone(false, 1, 2), stone(false, 2, 1), stone(false, 3, 2), stone(false, 2, 3), { t: 'dot', r: 2, c: 2 }], '1. 흑이 점에 두면 백 돌 하나를 따내'),
   b5([stone(true, 1, 1), stone(true, 0, 2), stone(true, 1, 3), stone(true, 2, 2), stone(false, 2, 1), stone(false, 3, 2), stone(false, 2, 3), { t: 'x', r: 1, c: 2 }], '2. 백이 바로 그 자리(×)에 다시 따내면 판이 예전과 같아져서 못 둬. 다른 데 한 수 두고 와'),
 );
+
+// 자살수: a stone with no liberty is not allowed, unless it takes something first
+export const SUICIDE_FIGS = figs(
+  b5([stone(false, 1, 2), stone(false, 2, 1), stone(false, 2, 3), stone(false, 3, 2), { t: 'x', r: 2, c: 2 }], '× 자리는 흑이 두면 숨이 없어서 못 둬'),
+  b5([stone(false, 1, 2), stone(false, 2, 1), stone(false, 3, 2), stone(false, 2, 3), stone(true, 1, 3), stone(true, 3, 3), stone(true, 2, 4), { t: 'dot', r: 2, c: 2 }, { t: 'cap', r: 2, c: 3 }], '그래도 그 수로 백을 따낸다면 둘 수 있어(따낸 백 돌 자리가 비어서 숨이 생겨)'),
+);

@@ -208,7 +208,7 @@ export default {
       <span class="aside">그래서 내가 뛸 길은 많이 남기고, 상대 길은 막아 가는 게 요령이야.</span></li>
     <li><b>팁: 돌을 따는 것보다 상대가 뛸 길을 줄이는 게 먼저야.</b>
       <span class="aside">규칙은 아니고 충고야. 근데 이게 이 게임의 전부야.</span></li>`,
-    note: '코네인(Konane)은 하와이에서 오래전부터 두던 전통 게임입니다.',
+    note: '코네인(Konane)은 하와이에서 오래전부터 두던 전통 게임이야.',
   },
   debug: () => ({ legal: state.legal.slice(), stm: state.stm, human, over: state.over, playing, plies: moves.length,
     cells: Array.from({ length: 64 }, (_, s) => visual(s)) }),

@@ -37,3 +37,8 @@ export const CHECK_FIGS = figs(
   board7([piece(4, true, 3, 0), piece(6, false, 3, 5), piece(6, true, 6, 0), { t: 'arrow', from: [3, 0], to: [3, 5], trim: 30 }], '체크: 킹이 공격받는 상태. 꼭 피하거나 막거나 잡아야 해'),
   board7([piece(5, true, 1, 5), piece(6, true, 2, 4), piece(6, false, 0, 6), { t: 'x', r: 0, c: 5 }, { t: 'x', r: 1, c: 6 }], '체크메이트: 킹이 갈 곳(×)이 없고 퀸은 킹이 지켜서 못 잡아 → 끝'),
 );
+
+// 스테일메이트: black king not in check but every square it could go to is attacked -> draw
+export const STALE_FIG = figs(
+  board7([piece(6, false, 0, 6), piece(5, true, 2, 5), piece(6, true, 6, 2), { t: 'x', r: 0, c: 5 }, { t: 'x', r: 1, c: 5 }, { t: 'x', r: 1, c: 6 }], '스테일메이트: 체크는 아닌데 검은 킹이 갈 곳(×)이 없고 다른 말도 없으면 비겨'),
+);

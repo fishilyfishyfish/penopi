@@ -20,3 +20,9 @@ export const KING_FIGS = figs(
   board6([man(true, 3, 2, true), ...dots([[2, 1], [1, 0], [2, 3], [1, 4], [0, 5], [4, 1], [5, 0], [4, 3], [5, 4]])], '킹: 대각선으로 멀리'),
   board6([man(true, 5, 0, true), man(false, 3, 2), ...caps([[3, 2]]), ...dots([[2, 3], [1, 4], [0, 5]])], '킹은 멀리 있는 말도 넘어 그 너머 아무 빈칸에'),
 );
+
+// compulsory maximum capture, and passing the far row mid-capture does not crown
+export const RULE_FIGS = figs(
+  board6([man(true, 5, 2), man(false, 4, 1), man(false, 4, 3), man(false, 2, 3), ...caps([[4, 3], [2, 3]]), hop([5, 2], [3, 4]), hop([3, 4], [1, 2]), { t: 'x', r: 3, c: 0 }], '가장 많이 잡는 길(둘)로만 가야 해. 하나만 잡는 길(×)은 반칙'),
+  board6([man(true, 2, 1), man(false, 1, 2), man(false, 1, 4), ...caps([[1, 2], [1, 4]]), hop([2, 1], [0, 3]), hop([0, 3], [2, 5])], '잡다가 끝 줄을 지나가기만 하면 킹이 아니야. 끝 줄에서 수를 마쳐야 해'),
+);

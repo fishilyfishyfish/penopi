@@ -252,7 +252,7 @@ export default {
     <li><b>내 차례에 움직일 말이 없으면 진다.</b> 같은 판이 세 번 나오거나 300수가 되면 비긴다.</li>
     <li><b>팁: 공격은 구석 근처 대각선 자리를 먼저 막아.</b> 수비는 왕 앞길이 한꺼번에 두 군데 열리게 해 봐.
       <span class="aside">규칙은 아니고 충고야. 근데 이게 이 게임의 전부야.</span></li>`,
-    note: '하네프타플(Hnefatafl)은 북유럽에서 천 년 넘게 두던 전통 게임입니다. 규칙은 코펜하겐 규칙을 쉽게 고친 것입니다.',
+    note: '하네프타플(Hnefatafl)은 북유럽에서 천 년 넘게 두던 전통 게임이야. 규칙은 코펜하겐 규칙을 쉽게 고친 거야.',
   },
   optionChanged(key, val) { if (key === 'size') resize(val); },
   debug: () => ({ legal: state.legal.slice(), stm: state.stm, human, over: state.over, playing, plies: moves.length, size: n }),

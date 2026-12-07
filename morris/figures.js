@@ -23,9 +23,10 @@ export function morrisFigs({ XY, ADJ, MILLS, NP, grid }) {
   const victim = free[free.length - 1], other = free[Math.floor(free.length / 2)];
   const step = 1; // the top middle point of the outer square, which has neighbours along the edge and inwards
   const fly = [0, NP - 1, NP >> 1], target = [...Array(NP).keys()].find((p) => !fly.includes(p) && p > 3 && p < NP - 4);
-  return figs(
+  const protect = figs(board([...mill.map((p) => at(false, p)), at(false, victim), ...mill.map((p) => ({ t: 'x', r: rc(p)[0], c: rc(p)[1] })), cap(victim)], '이미 한 줄을 이룬 말(×)은 못 빼. 줄 밖의 말(점선)만 빼'));
+  return { all: figs(
     board([at(true, step), ...ADJ[step].map(dot)], '옮길 땐 줄을 따라 이웃한 점으로 한 칸'),
     board([...mill.map((p) => at(true, p)), at(false, victim), at(false, other), cap(victim)], '내 말 셋이 한 줄이면(밀) 상대 말 하나를 뺀다'),
     board([...fly.map((p) => at(true, p)), arrow(fly[2], target), dot(target)], '말이 셋 남으면 아무 빈 점으로 날아갈 수 있어'),
-  );
+  ), protect };
 }

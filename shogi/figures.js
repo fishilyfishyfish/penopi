@@ -37,3 +37,9 @@ export const NIFU_FIGS = figs(
   board5([tile(1, 3, 2), { t: 'x', r: 0, c: 2 }, { t: 'x', r: 1, c: 2 }, { t: 'x', r: 2, c: 2 }, { t: 'x', r: 4, c: 2 }, ...dots([[0, 0], [2, 4]])], '이보: 내 보(보)가 있는 줄(×)에는 보를 못 놓아. 다른 줄(점)은 괜찮아'),
   board5([tile(9, 3, 2), ...dots([[0, 2], [1, 2], [2, 2], [4, 2]])], '승급한 보(토)만 있는 줄에는 보를 놓을 수 있어'),
 );
+
+// 놓을 수 없는 자리: a pawn or lance on the last row, a knight on the last two rows would never move again
+export const DEAD_FIGS = figs(
+  board5([tile(1, 3, 2), { t: 'x', r: 0, c: 0 }, { t: 'x', r: 0, c: 1 }, { t: 'x', r: 0, c: 3 }, { t: 'x', r: 0, c: 4 }, ...dots([[1, 0], [2, 4]])], '보·향은 맨 윗줄(×)에 못 놓아. 갈 곳이 없어지니까'),
+  board5([tile(3, 3, 2), { t: 'x', r: 0, c: 1 }, { t: 'x', r: 0, c: 3 }, { t: 'x', r: 1, c: 0 }, { t: 'x', r: 1, c: 4 }, ...dots([[2, 0], [2, 4]])], '계는 위 두 줄(×)에 못 놓아. 앞으로 두 칸 뛰어야 하니까'),
+);

@@ -23,7 +23,7 @@ function GomokuEngine(opts) {
   const N = 15, NN = N * N, BLACK = 1, WHITE = 2;
   const WIN = 100000, WIN_BOUND = WIN - 1000, INF = WIN + 1;
   const DIRS = [[0, 1], [1, 0], [1, 1], [1, -1]];
-  const T = [0, 2, 24, 240, 2400, 0]; // a window's worth by stones of one colour in it (five ends the game)
+  const T = opts.T || [0, 2, 24, 240, 2400, 0]; // a window's worth by stones of one colour in it (five ends the game)
   let rule = opts.rule || 'free';
 
   const board = new Int8Array(NN);
@@ -291,7 +291,7 @@ function GomokuEngine(opts) {
   const tKey = new Int32Array(TT_SIZE), tScore = new Int32Array(TT_SIZE), tMove = new Int16Array(TT_SIZE).fill(-1);
   const tDepth = new Int8Array(TT_SIZE), tFlag = new Int8Array(TT_SIZE);
   let nodes = 0, deadline = 0, stopped = false, maxNodes = 0, rootBest = -1;
-  const BEAM = opts.beam || 10;
+  const BEAM = opts.beam || 10, VCFD = opts.vcf || 6;
   function timeUp() {
     if ((nodes & 255) === 0 && ((deadline && Date.now() >= deadline) || (maxNodes && nodes >= maxNodes))) stopped = true;
     return stopped;
@@ -311,7 +311,7 @@ function GomokuEngine(opts) {
       moves = [theirs[0]];
     }
     if (depth <= 0 && !moves) {
-      if (vcf(6, p)) return WIN - p - 20;
+      if (vcf(VCFD, p)) return WIN - p - 20;
       return evaluate();
     }
     const idx = h1 & TT_MASK;

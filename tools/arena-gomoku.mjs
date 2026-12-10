@@ -18,7 +18,7 @@ function player(spec) {
   const [kind, amount] = head.split(':');
   const o = { rule };
   let Eng = GomokuEngine;
-  for (const p of kv) { const [k, v] = p.split('='); if (k === 'file') Eng = require(v).GomokuEngine; else o[k] = Number(v); }
+  for (const p of kv) { const [k, v] = p.split('='); if (k === 'file') Eng = require(v).GomokuEngine; else if (k === 'T') o.T = [0, ...v.split('/').map(Number), 0]; else o[k] = Number(v); }
   const E = Eng(o);
   const cfg = kind === 'ms' ? { time: Number(amount) } : { nodes: Number(amount) };
   return (moves) => { E.setStart(); for (const m of moves) E.play(m); return E.think(cfg).move; };

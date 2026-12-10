@@ -61,15 +61,34 @@ function GomokuEngine(opts) {
   for (let i = 0; i < Z1.length; i++) { Z1[i] = rnd(); Z2[i] = rnd(); }
   let h1 = 0, h2 = 0;
 
+  // windows with 3 / 4 stones of one colour and none of the other, kept as lists (hot[colour][3|4]) so that
+  // five threats and four-making moves are found without scanning every window
+  const hot = [null, [null, null, null, [], []], [null, null, null, [], []]];
+  const hpos = [null, new Int16Array(NW), new Int16Array(NW)];
+  function hotOff(w) {
+    for (let c = 1; c <= 2; c++) {
+      const l = cnt[c][w];
+      if ((l === 3 || l === 4) && !cnt[3 - c][w]) {
+        const list = hot[c][l], i = hpos[c][w], last = list.pop();
+        if (last !== w) { list[i] = last; hpos[c][last] = i; }
+      }
+    }
+  }
+  function hotOn(w) {
+    for (let c = 1; c <= 2; c++) {
+      const l = cnt[c][w];
+      if ((l === 3 || l === 4) && !cnt[3 - c][w]) { const list = hot[c][l]; hpos[c][w] = list.length; list.push(w); }
+    }
+  }
   function place(s, color) {
-    for (const w of OF[s]) { total[1] -= worth(w, 1); total[2] -= worth(w, 2); cnt[color][w]++; total[1] += worth(w, 1); total[2] += worth(w, 2); }
+    for (const w of OF[s]) { hotOff(w); total[1] -= worth(w, 1); total[2] -= worth(w, 2); cnt[color][w]++; total[1] += worth(w, 1); total[2] += worth(w, 2); hotOn(w); }
     board[s] = color; count++;
     for (const t of NEAR[s]) near[t]++;
     h1 ^= Z1[color * NN + s]; h2 ^= Z2[color * NN + s];
   }
   function lift(s) {
     const color = board[s];
-    for (const w of OF[s]) { total[1] -= worth(w, 1); total[2] -= worth(w, 2); cnt[color][w]--; total[1] += worth(w, 1); total[2] += worth(w, 2); }
+    for (const w of OF[s]) { hotOff(w); total[1] -= worth(w, 1); total[2] -= worth(w, 2); cnt[color][w]--; total[1] += worth(w, 1); total[2] += worth(w, 2); hotOn(w); }
     board[s] = 0; count--;
     for (const t of NEAR[s]) near[t]--;
     h1 ^= Z1[color * NN + s]; h2 ^= Z2[color * NN + s];
@@ -196,10 +215,9 @@ function GomokuEngine(opts) {
   // squares that complete a winning five for `color` right now
   function fivePoints(color, out) {
     out.length = 0;
-    const opp = 3 - color;
-    for (let w = 0; w < NW; w++) {
-      if (cnt[color][w] !== 4 || cnt[opp][w]) continue;
-      for (const s of WIN_CELLS[w]) if (!board[s] && !out.includes(s) && makesFive(s, color)) out.push(s);
+    const list = hot[color][4];
+    for (let i = 0; i < list.length; i++) {
+      for (const s of WIN_CELLS[list[i]]) if (!board[s] && !out.includes(s) && makesFive(s, color)) out.push(s);
     }
     return out;
   }
@@ -216,14 +234,15 @@ function GomokuEngine(opts) {
     }
     return g;
   }
+  const CSC = new Float64Array(NN);
+  const cmp = (a, b) => CSC[b] - CSC[a];
   function candidates(limit) {
     const out = [];
     if (!count) { out.push(7 * N + 7); return out; }
-    for (let s = 0; s < NN; s++) if (!board[s] && near[s]) out.push(s);
-    const sc = new Float64Array(NN);
-    for (const s of out) sc[s] = gain(s, stm);
-    out.sort((a, b) => sc[b] - sc[a]);
-    return limit ? out.slice(0, limit * 2) : out; // twice the limit: forbidden ones are dropped later
+    for (let s = 0; s < NN; s++) if (!board[s] && near[s]) { out.push(s); CSC[s] = gain(s, stm); }
+    out.sort(cmp);
+    if (limit && out.length > limit * 2) out.length = limit * 2; // twice the limit: forbidden ones are dropped later
+    return out;
   }
 
   // ---------- VCF: a win by continuous fours ----------
@@ -237,12 +256,12 @@ function GomokuEngine(opts) {
     const theirs = fivePoints(opp, []);
     if (theirs.length) return false; // they threaten five: a four of ours doesn't answer that (unless it's five)
     // moves of mine that make a four (a new five threat)
-    const tried = new Set();
-    for (let w = 0; w < NW; w++) {
-      if (cnt[me][w] !== 3 || cnt[opp][w]) continue;
-      for (const s of WIN_CELLS[w]) {
-        if (board[s] || tried.has(s)) continue;
-        tried.add(s);
+    const tried = [];
+    const ws = hot[me][3].slice(); // the lists change while we make moves
+    for (let wi = 0; wi < ws.length; wi++) {
+      for (const s of WIN_CELLS[ws[wi]]) {
+        if (board[s] || tried.includes(s)) continue;
+        tried.push(s);
         if (me === BLACK && forbidden(s)) continue;
         make(s);
         const threats = fivePoints(me, []);

@@ -122,20 +122,53 @@ function DraughtsEngine(opts) {
       if (!any && caps.length) record(from, at, p);
     }
   }
+  const PATH1 = Array.from({ length: 100 }, (_, v) => [v]); // shared one-step paths (read-only)
+  const NOCAPS = [];
+  const PROMO_ROW = new Int8Array(100);
+  for (let s = 0; s < 100; s++) PROMO_ROW[s] = Math.floor(s / 10);
+  // is there any capture for `side`? (cheap test, so quiet nodes skip the full capture search)
+  function hasCapture(side) {
+    const mine = side === WHITE ? 1 : 3, foe = side === WHITE ? 3 : 1;
+    for (let i = 0; i < DARK.length; i++) {
+      const s = DARK[i], p = board[s];
+      if (p < mine || p > mine + 1) continue;
+      if (p === mine) { // man
+        for (let k = 0; k < 4; k++) {
+          const v = NB[s * 4 + k];
+          if (v < 0) continue;
+          const q = board[v];
+          if (q < foe || q > foe + 1) continue;
+          const l = NB[v * 4 + k];
+          if (l >= 0 && board[l] === 0) return true;
+        }
+      } else { // king
+        for (let k = 0; k < 4; k++) {
+          let v = NB[s * 4 + k];
+          while (v >= 0 && board[v] === 0) v = NB[v * 4 + k];
+          if (v < 0) continue;
+          const q = board[v];
+          if (q < foe || q > foe + 1) continue;
+          const l = NB[v * 4 + k];
+          if (l >= 0 && board[l] === 0) return true;
+        }
+      }
+    }
+    return false;
+  }
   function genMoves(side) {
     const out = [];
-    if (genCaptures(side, out) > 0) return out;
-    const fwd = side === WHITE ? [0, 1] : [2, 3];
-    for (const s of DARK) {
-      const p = board[s];
-      if (sideOf(p) !== side) continue;
-      if (isKing(p)) {
+    if (hasCapture(side)) { genCaptures(side, out); return out; }
+    const mine = side === WHITE ? 1 : 3, k0 = side === WHITE ? 0 : 2, endRow = side === WHITE ? 0 : 9;
+    for (let i = 0; i < DARK.length; i++) {
+      const s = DARK[i], p = board[s];
+      if (p < mine || p > mine + 1) continue;
+      if (p === mine + 1) {
         for (let k = 0; k < 4; k++) for (let v = NB[s * 4 + k]; v >= 0 && board[v] === 0; v = NB[v * 4 + k])
-          out.push({ from: s, to: v, path: [v], caps: [], promote: false, piece: p });
+          out.push({ from: s, to: v, path: PATH1[v], caps: NOCAPS, promote: false, piece: p });
       } else {
-        for (const k of fwd) {
+        for (let k = k0; k < k0 + 2; k++) {
           const v = NB[s * 4 + k];
-          if (v >= 0 && board[v] === 0) out.push({ from: s, to: v, path: [v], caps: [], promote: Math.floor(v / 10) === (side === WHITE ? 0 : 9), piece: p });
+          if (v >= 0 && board[v] === 0) out.push({ from: s, to: v, path: PATH1[v], caps: NOCAPS, promote: PROMO_ROW[v] === endRow, piece: p });
         }
       }
     }
@@ -145,7 +178,7 @@ function DraughtsEngine(opts) {
   // ---------- make / unmake ----------
   // returns an undo record
   function make(m) {
-    const u = { m, taken: [], kingMoves, endCount, key: [h1, h2] };
+    const u = { m, taken: m.caps.length ? [] : NOCAPS, kingMoves, endCount };
     hashHist.k1[hashHist.n] = h1; hashHist.k2[hashHist.n] = h2; hashHist.n++;
     const p = take(m.from);
     for (const c of m.caps) u.taken.push(take(c));
@@ -185,19 +218,41 @@ function DraughtsEngine(opts) {
   }
 
   // ---------- evaluation (side to move's point of view) ----------
-  const W = Object.assign({ man: 100, king: 320, adv: 3, center: 4, back: 6, tempo: 6, lone: 0 }, opts.weights || {});
+  const W = Object.assign({ man: 100, king: 320, adv: 3, center: 4, back: 6, tempo: 3, lone: 0, supp: 0, edge: 0, run: 40, kdiag: 0, lock: 0 }, opts.weights || {});
+  const ROW = PROMO_ROW; // row of each square
   const CENTER = new Int8Array(100);
   for (const s of DARK) { const r = Math.floor(s / 10), c = s % 10; CENTER[s] = (r >= 3 && r <= 6 && c >= 2 && c <= 7) ? 1 : 0; }
+  const extra = !!(W.supp || W.edge || W.run);
+  // the long diagonal (squares 5, 10, ... 46, 50 in the standard numbering): its squares in board coordinates
+  const KDIAG = DARK.filter((s) => Math.floor(s / 10) + (s % 10) === 9);
+  // a man with no piece at all in its forward cone can walk to the crowning row unhindered
+  function clearRun(s, side) {
+    const r0 = Math.floor(s / 10), c0 = s % 10, dr = side === WHITE ? -1 : 1, end = side === WHITE ? 0 : 9;
+    for (let r = r0 + dr, k = 1; ; r += dr, k++) {
+      for (let c = Math.max(0, c0 - k); c <= Math.min(9, c0 + k); c++) if (board[r * 10 + c]) return false;
+      if (r === end) return true;
+    }
+  }
   function sideScore(side) {
     let sc = 0;
-    for (const s of DARK) {
-      const p = board[s];
-      if (sideOf(p) !== side) continue;
-      if (isKing(p)) { sc += W.king; continue; }
-      const r = Math.floor(s / 10), adv = side === WHITE ? 9 - r : r; // 0..9 rows advanced (start 0..3)
+    const mine = side === WHITE ? 1 : 3;
+    for (let i = 0; i < DARK.length; i++) {
+      const s = DARK[i], p = board[s];
+      if (p < mine || p > mine + 1) continue;
+      if (p === mine + 1) { sc += W.king; continue; }
+      const adv = side === WHITE ? 9 - ROW[s] : ROW[s]; // 0..9 rows advanced (start 0..3)
       sc += W.man + W.adv * adv + W.center * CENTER[s];
       if (adv === 0) sc += W.back;
+      if (extra) {
+        const c = s % 10;
+        if (c === 0 || c === 9) sc -= W.edge;
+        const v1 = NB[s * 4 + (side === WHITE ? 2 : 0)], v2 = NB[s * 4 + (side === WHITE ? 3 : 1)];
+        if (v1 >= 0 && board[v1] >= mine && board[v1] <= mine + 1) sc += W.supp;
+        if (v2 >= 0 && board[v2] >= mine && board[v2] <= mine + 1) sc += W.supp;
+        if (adv >= 6 && W.run && clearRun(s, side)) sc += W.run * (adv - 5);
+      }
     }
+    if (W.kdiag) for (const s of KDIAG) if (board[s] === mine + 1) sc += W.kdiag;
     return sc;
   }
   function evaluate() {
@@ -223,16 +278,30 @@ function DraughtsEngine(opts) {
     if ((nodes & 1023) === 0 && ((deadline && Date.now() >= deadline) || (maxNodes && nodes >= maxNodes))) stopped = true;
     return stopped;
   }
+  const SCORES = new Float64Array(256);
   function ordered(moves, p, ttc) {
-    const sc = moves.map((m) => {
-      const c = code(m);
-      if (c === ttc) return 1e9;
-      let v = m.caps.length * 1e6 + (m.promote ? 5e5 : 0);
-      if (c === KIL[p * 2]) v += 4e5; else if (c === KIL[p * 2 + 1]) v += 3e5;
-      return v + HIST[m.from * 100 + m.to];
-    });
-    const idx = moves.map((_, i) => i).sort((a, b) => sc[b] - sc[a]);
-    return idx.map((i) => moves[i]);
+    const n = moves.length;
+    if (n < 2) return moves;
+    const k1 = KIL[p * 2], k2 = KIL[p * 2 + 1];
+    for (let i = 0; i < n; i++) {
+      const m = moves[i], c = code(m);
+      let v;
+      if (c === ttc) v = 1e9;
+      else {
+        v = m.caps.length * 1e6 + (m.promote ? 5e5 : 0);
+        if (c === k1) v += 4e5; else if (c === k2) v += 3e5;
+        v += HIST[m.from * 100 + m.to];
+      }
+      SCORES[i] = v;
+    }
+    // insertion sort, best first (stable)
+    for (let i = 1; i < n; i++) {
+      const m = moves[i], v = SCORES[i];
+      let j = i - 1;
+      while (j >= 0 && SCORES[j] < v) { moves[j + 1] = moves[j]; SCORES[j + 1] = SCORES[j]; j--; }
+      moves[j + 1] = m; SCORES[j + 1] = v;
+    }
+    return moves;
   }
   function qsearch(alpha, beta, p) {
     nodes++;

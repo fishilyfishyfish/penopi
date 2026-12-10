@@ -1,5 +1,6 @@
 // Engine vs engine for draughts/engine.js: node tools/arena-draughts.mjs <A> <B> [pairs=10]
-// A player is "nodes:N" (search budget) optionally with ",key=value" weight overrides, e.g. nodes:20000,king=250.
+// A player is "nodes:N" (node budget) or "ms:T" (time per move), optionally with ",key=value" weight overrides, e.g. nodes:20000,king=250,
+// or file=<path> to load another engine file (an older version) for the comparison.
 // Each pair starts from the same 2 random opening moves and swaps colours. Prints A's score.
 import { createRequire } from 'module';
 import path from 'path';
@@ -10,16 +11,18 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { DraughtsEngine } = require(path.join(root, 'draughts', 'engine.js'));
 const [specA, specB, pairsArg] = process.argv.slice(2);
 const pairs = Number(pairsArg || 10);
-let seed = 7;
+let seed = Number(process.env.SEED || 7);
 const rnd = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return seed % n; };
 
 function player(spec) {
   const [head, ...kv] = spec.split(',');
-  const nodes = Number(head.split(':')[1]);
+  const [kind, amount] = head.split(':');
   const weights = {};
-  for (const p of kv) { const [k, v] = p.split('='); weights[k] = Number(v); }
-  const E = DraughtsEngine({ ttBits: 18, weights });
-  return (moves) => { E.setStart(); for (const m of moves) E.play(m); return E.think({ nodes, soft: 1 }).move; };
+  let Eng = DraughtsEngine;
+  for (const p of kv) { const [k, v] = p.split('='); if (k === 'file') Eng = require(v).DraughtsEngine; else weights[k] = Number(v); }
+  const E = Eng({ ttBits: 18, weights });
+  const cfg = kind === 'ms' ? { time: Number(amount), soft: 0.5 } : { nodes: Number(amount), soft: 1 };
+  return (moves) => { E.setStart(); for (const m of moves) E.play(m); return E.think(cfg).move; };
 }
 function game(white, black, opening) {
   const R = DraughtsEngine({ ttBits: 8 });

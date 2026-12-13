@@ -291,7 +291,7 @@ function GomokuEngine(opts) {
   const tKey = new Int32Array(TT_SIZE), tScore = new Int32Array(TT_SIZE), tMove = new Int16Array(TT_SIZE).fill(-1);
   const tDepth = new Int8Array(TT_SIZE), tFlag = new Int8Array(TT_SIZE);
   let nodes = 0, deadline = 0, stopped = false, maxNodes = 0, rootBest = -1;
-  const BEAM = opts.beam || 10, VCFD = opts.vcf || 6;
+  const BEAM = opts.beam || 10, VCFD = opts.vcf || 6, LMR = opts.lmr === undefined ? 0 : opts.lmr, LMR_FROM = opts.lmrFrom || 3;
   function timeUp() {
     if ((nodes & 255) === 0 && ((deadline && Date.now() >= deadline) || (maxNodes && nodes >= maxNodes))) stopped = true;
     return stopped;
@@ -338,7 +338,9 @@ function GomokuEngine(opts) {
       const ext = moves.length === 1 ? 1 : 0; // a forced block costs no depth
       if (n === 1) sc = -search(depth - 1 + ext, -beta, -alpha, p + 1, pv);
       else {
-        sc = -search(depth - 1 + ext, -alpha - 1, -alpha, p + 1, false);
+        const red = LMR && n > LMR_FROM && depth >= 3 && !ext ? 1 : 0; // late moves get a shallower look first
+        sc = -search(depth - 1 + ext - red, -alpha - 1, -alpha, p + 1, false);
+        if (red && sc > alpha) sc = -search(depth - 1 + ext, -alpha - 1, -alpha, p + 1, false);
         if (sc > alpha && sc < beta) sc = -search(depth - 1 + ext, -beta, -alpha, p + 1, true);
       }
       unmake();

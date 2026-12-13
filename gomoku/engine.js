@@ -291,7 +291,7 @@ function GomokuEngine(opts) {
   const tKey = new Int32Array(TT_SIZE), tScore = new Int32Array(TT_SIZE), tMove = new Int16Array(TT_SIZE).fill(-1);
   const tDepth = new Int8Array(TT_SIZE), tFlag = new Int8Array(TT_SIZE);
   let nodes = 0, deadline = 0, stopped = false, maxNodes = 0, rootBest = -1;
-  const BEAM = opts.beam || 10, VCFD = opts.vcf || 6, LMR = opts.lmr === undefined ? 0 : opts.lmr, LMR_FROM = opts.lmrFrom || 3;
+  const BEAM = opts.beam || 10, VCFD = opts.vcf || 6, LMR = opts.lmr === undefined ? 1 : opts.lmr, LMR_FROM = opts.lmrFrom || 5;
   function timeUp() {
     if ((nodes & 255) === 0 && ((deadline && Date.now() >= deadline) || (maxNodes && nodes >= maxNodes))) stopped = true;
     return stopped;

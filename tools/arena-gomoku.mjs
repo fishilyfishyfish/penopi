@@ -21,7 +21,13 @@ function player(spec) {
   for (const p of kv) { const [k, v] = p.split('='); if (k === 'file') Eng = require(v).GomokuEngine; else if (k === 'T') o.T = [0, ...v.split('/').map(Number), 0]; else o[k] = Number(v); }
   const E = Eng(o);
   const cfg = kind === 'ms' ? { time: Number(amount) } : { nodes: Number(amount) };
-  return (moves) => { E.setStart(); for (const m of moves) E.play(m); return E.think(cfg).move; };
+  // pond=T: before each move it also thinks T ms about the position before the opponent's last move (the opponent's
+  // time on the real site, where the engine ponders while I think)
+  const pond = o.pond || 0; delete o.pond;
+  return (moves) => {
+    if (pond && moves.length > 3) { E.setStart(); for (const m of moves.slice(0, -1)) E.play(m); for (let t = 0; t < (cfg.time || 0); t += pond) E.think({ time: pond }); }
+    E.setStart(); for (const m of moves) E.play(m); return E.think(cfg).move;
+  };
 }
 function game(black, white, opening) {
   const R = GomokuEngine({ ttBits: 8, rule });

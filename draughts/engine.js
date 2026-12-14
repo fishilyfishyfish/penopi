@@ -67,9 +67,9 @@ function DraughtsEngine(opts) {
 
   // ---------- move generation ----------
   // Captures: depth-first over every sequence; only the longest survive. Same from/to/captured set = one move.
+  const capt = new Int8Array(100); // squares captured so far in the sequence being searched (all zero between calls)
   function genCaptures(side, out) {
     let best = 0;
-    const capt = new Int8Array(100); // squares captured so far in this sequence
     const caps = [], path = [];
     for (const s of DARK) {
       const p = board[s];

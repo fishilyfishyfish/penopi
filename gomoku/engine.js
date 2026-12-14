@@ -32,13 +32,15 @@ function GomokuEngine(opts) {
   // ---------- windows ----------
   const WIN_CELLS = [];                 // window → its 5 squares
   const OF = Array.from({ length: NN }, () => []); // square → windows containing it
-  for (const [dr, dc] of DIRS) for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+  const OFD = Array.from({ length: NN }, () => []); // …and the direction of each of those windows
+  for (let di = 0; di < 4; di++) for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    const [dr, dc] = DIRS[di];
     const er = r + 4 * dr, ec = c + 4 * dc;
     if (er < 0 || er >= N || ec < 0 || ec >= N) continue;
     const w = WIN_CELLS.length, cells = [];
     for (let k = 0; k < 5; k++) cells.push((r + k * dr) * N + (c + k * dc));
     WIN_CELLS.push(cells);
-    for (const s of cells) OF[s].push(w);
+    for (const s of cells) { OF[s].push(w); OFD[s].push(di); }
   }
   const NW = WIN_CELLS.length;
   const cnt = [null, new Int8Array(NW), new Int8Array(NW)];
@@ -61,14 +63,14 @@ function GomokuEngine(opts) {
   for (let i = 0; i < Z1.length; i++) { Z1[i] = rnd(); Z2[i] = rnd(); }
   let h1 = 0, h2 = 0;
 
-  // windows with 3 / 4 stones of one colour and none of the other, kept as lists (hot[colour][3|4]) so that
+  // windows with 2 / 3 / 4 stones of one colour and none of the other, kept as lists (hot[colour][2|3|4]) so that
   // five threats and four-making moves are found without scanning every window
-  const hot = [null, [null, null, null, [], []], [null, null, null, [], []]];
+  const hot = [null, [null, null, [], [], []], [null, null, [], [], []]];
   const hpos = [null, new Int16Array(NW), new Int16Array(NW)];
   function hotOff(w) {
     for (let c = 1; c <= 2; c++) {
       const l = cnt[c][w];
-      if ((l === 3 || l === 4) && !cnt[3 - c][w]) {
+      if (l >= 2 && l <= 4 && !cnt[3 - c][w]) {
         const list = hot[c][l], i = hpos[c][w], last = list.pop();
         if (last !== w) { list[i] = last; hpos[c][last] = i; }
       }
@@ -77,18 +79,45 @@ function GomokuEngine(opts) {
   function hotOn(w) {
     for (let c = 1; c <= 2; c++) {
       const l = cnt[c][w];
-      if ((l === 3 || l === 4) && !cnt[3 - c][w]) { const list = hot[c][l]; hpos[c][w] = list.length; list.push(w); }
+      if (l >= 2 && l <= 4 && !cnt[3 - c][w]) { const list = hot[c][l]; hpos[c][w] = list.length; list.push(w); }
     }
   }
+  // hot-list bookkeeping for window w of colour c whose count of c's stones is `a` (the other colour has none)
+  function hotRemove(c, a, w) { const list = hot[c][a], i = hpos[c][w], last = list.pop(); if (last !== w) { list[i] = last; hpos[c][last] = i; } }
+  function hotAdd(c, a, w) { const list = hot[c][a]; hpos[c][w] = list.length; list.push(w); }
+  // the totals: a window with stones of only one colour is worth T[count] to it. Placing a stone of `color` (count a -> a+1, the
+  // other colour has b): if b = 0 the window's worth for color grows; if b > 0 and a = 0 the window stops being the other
+  // colour's.
   function place(s, color) {
-    for (const w of OF[s]) { hotOff(w); total[1] -= worth(w, 1); total[2] -= worth(w, 2); cnt[color][w]++; total[1] += worth(w, 1); total[2] += worth(w, 2); hotOn(w); }
+    const opp = 3 - color, cc = cnt[color], oo = cnt[opp], ws = OF[s];
+    for (let i = 0; i < ws.length; i++) {
+      const w = ws[i], a = cc[w], b = oo[w];
+      if (b === 0) {
+        if (a >= 2 && a <= 4) hotRemove(color, a, w);
+        cc[w] = a + 1; total[color] += T[a + 1] - T[a];
+        if (a >= 1 && a <= 3) hotAdd(color, a + 1, w);
+      } else {
+        cc[w] = a + 1;
+        if (a === 0) { total[opp] -= T[b]; if (b >= 2 && b <= 4) hotRemove(opp, b, w); }
+      }
+    }
     board[s] = color; count++;
     for (const t of NEAR[s]) near[t]++;
     h1 ^= Z1[color * NN + s]; h2 ^= Z2[color * NN + s];
   }
   function lift(s) {
-    const color = board[s];
-    for (const w of OF[s]) { hotOff(w); total[1] -= worth(w, 1); total[2] -= worth(w, 2); cnt[color][w]--; total[1] += worth(w, 1); total[2] += worth(w, 2); hotOn(w); }
+    const color = board[s], opp = 3 - color, cc = cnt[color], oo = cnt[opp], ws = OF[s];
+    for (let i = 0; i < ws.length; i++) {
+      const w = ws[i], a = cc[w], b = oo[w]; // a >= 1: the stone is in the window
+      if (b === 0) {
+        if (a >= 2 && a <= 4) hotRemove(color, a, w);
+        cc[w] = a - 1; total[color] += T[a - 1] - T[a];
+        if (a >= 3 && a <= 5) hotAdd(color, a - 1, w);
+      } else {
+        cc[w] = a - 1;
+        if (a === 1) { total[opp] += T[b]; if (b >= 2 && b <= 4) hotAdd(opp, b, w); }
+      }
+    }
     board[s] = 0; count--;
     for (const t of NEAR[s]) near[t]--;
     h1 ^= Z1[color * NN + s]; h2 ^= Z2[color * NN + s];
@@ -161,6 +190,20 @@ function GomokuEngine(opts) {
   function forbidden(s, depth = 0) {
     if (rule === 'free' || board[s] !== 0) return false;
     if (makesFive(s, BLACK)) return false; // a five takes precedence
+    // quick no: a double three needs open windows holding two black stones in two directions; a double four or an overline
+    // needs a window holding three
+    {
+      const ws = OF[s], ds = OFD[s], cb = cnt[BLACK], cw = cnt[WHITE];
+      let dmask = 0, strong = false;
+      for (let i = 0; i < ws.length; i++) {
+        const w = ws[i];
+        if (cw[w]) continue;
+        const b = cb[w];
+        if (b >= 3) { strong = true; break; }
+        if (b === 2) dmask |= 1 << ds[i];
+      }
+      if (!strong && (dmask & (dmask - 1)) === 0) return false;
+    }
     const exact = rule === 'renju';
     place(s, BLACK);
     let bad = false;
@@ -224,24 +267,33 @@ function GomokuEngine(opts) {
 
   // ---------- evaluation and ordering ----------
   const evaluate = () => total[stm] - total[3 - stm] + 30;
+  // what one more stone adds to a window that holds `n` stones of my colour and none of theirs (GA), or takes away from a window
+  // that holds n of theirs and none of mine (GB)
+  const GA = [], GB = [];
+  for (let n = 0; n <= 4; n++) {
+    GA.push(T[n + 1 > 4 ? 4 : n + 1] * (n + 1 >= 5 ? 50 : 1) - T[n]);
+    GB.push((T[n + 1 > 4 ? 4 : n + 1] * (n + 1 >= 5 ? 40 : 1) - T[n]) * 0.8);
+  }
   function gain(s, color) { // what a stone here adds for color, plus what it takes from the other side
     let g = 0;
-    const opp = 3 - color;
-    for (const w of OF[s]) {
-      const me = cnt[color][w], them = cnt[opp][w];
-      if (!them) g += T[me + 1 > 4 ? 4 : me + 1] * (me + 1 >= 5 ? 50 : 1) - T[me];
-      if (!me) g += (T[them + 1 > 4 ? 4 : them + 1] * (them + 1 >= 5 ? 40 : 1) - T[them]) * 0.8;
+    const cm = cnt[color], co = cnt[3 - color], ws = OF[s];
+    for (let i = 0; i < ws.length; i++) {
+      const w = ws[i], me = cm[w], them = co[w];
+      if (!them) g += GA[me];
+      if (!me) g += GB[them];
     }
     return g;
   }
-  const CSC = new Float64Array(NN);
-  const cmp = (a, b) => CSC[b] - CSC[a];
+  const KEYS = new Float64Array(NN);
   function candidates(limit) {
     const out = [];
     if (!count) { out.push(7 * N + 7); return out; }
-    for (let s = 0; s < NN; s++) if (!board[s] && near[s]) { out.push(s); CSC[s] = gain(s, stm); }
-    out.sort(cmp);
-    if (limit && out.length > limit * 2) out.length = limit * 2; // twice the limit: forbidden ones are dropped later
+    // sort by score (best first, ties by square number): score and square in one number, sorted natively
+    let n = 0;
+    for (let s = 0; s < NN; s++) if (!board[s] && near[s]) KEYS[n++] = Math.floor(gain(s, stm) * 8) * 256 + (255 - s);
+    const keys = KEYS.subarray(0, n).sort();
+    const take = limit && n > limit * 2 ? limit * 2 : n; // twice the limit: forbidden ones are dropped later
+    for (let i = 0; i < take; i++) out.push(255 - (((keys[n - 1 - i] % 256) + 256) % 256));
     return out;
   }
 
@@ -281,6 +333,75 @@ function GomokuEngine(opts) {
     }
     return false;
   }
+  // ---------- VCT: a win by fours and open threes ----------
+  // attack(): the side to move tries to force a win with moves that make a four (a five threat) or an open
+  // three; defend(): the other side's replies are every move that could answer (the empty squares of the
+  // attacker's three- and four-windows, their own fours), and every one of them must lose. vd / td = how many
+  // more fours / threes the attacker may play.
+  const STAMP = new Int32Array(NN);
+  let stampN = 0, vctBudget = 0, vctMove = -1;
+  function attack(vd, td, p) {
+    const me = stm, opp = 3 - me;
+    if (fivePoints(me, FP[p % FP.length]).length) return true;
+    const theirs = fivePoints(opp, []);
+    if (theirs.length >= 2) return false;
+    if (theirs.length === 1) {
+      const b = theirs[0];
+      if (me === BLACK && forbidden(b)) return false;
+      make(b);
+      const r = defend(vd, td, p + 1);
+      unmake();
+      return r;
+    }
+    if (vd <= 0 || vctBudget <= 0) return false;
+    const stamp = ++stampN, cand = [];
+    const ws = hot[me][3];
+    for (let i = 0; i < ws.length; i++) for (const s of WIN_CELLS[ws[i]]) if (!board[s] && STAMP[s] !== stamp) { STAMP[s] = stamp; cand.push(s); }
+    const nFour = cand.length;
+    if (td > 0) {
+      const w2 = hot[me][2];
+      for (let i = 0; i < w2.length; i++) for (const s of WIN_CELLS[w2[i]]) if (!board[s] && STAMP[s] !== stamp) { STAMP[s] = stamp; cand.push(s); }
+    }
+    for (let ci = 0; ci < cand.length; ci++) {
+      const s = cand[ci];
+      if (me === BLACK && forbidden(s)) continue;
+      vctBudget--;
+      make(s);
+      let ok = false;
+      if (ci < nFour || fivePoints(me, []).length) ok = defend(vd - 1, td, p + 1);
+      else if (shape(s).threes > 0) ok = defend(vd - 1, td - 1, p + 1);
+      unmake();
+      if (ok) { if (p === 0) vctMove = s; return true; }
+      if (vctBudget <= 0) return false;
+    }
+    return false;
+  }
+  function defend(vd, td, p) {
+    const d = stm, a = 3 - d;
+    if (fivePoints(d, []).length) return false;
+    const mine = fivePoints(a, FP[p % FP.length]);
+    if (mine.length >= 2) return true;
+    const reps = [];
+    if (mine.length === 1) reps.push(mine[0]);
+    else {
+      const stamp = ++stampN;
+      const wa = hot[a][3];
+      for (let i = 0; i < wa.length; i++) for (const s of WIN_CELLS[wa[i]]) if (!board[s] && STAMP[s] !== stamp) { STAMP[s] = stamp; reps.push(s); }
+      if (!reps.length) return false; // no real threat to answer
+      const wd = hot[d][3];
+      for (let i = 0; i < wd.length; i++) for (const s of WIN_CELLS[wd[i]]) if (!board[s] && STAMP[s] !== stamp) { STAMP[s] = stamp; reps.push(s); }
+    }
+    for (let i = 0; i < reps.length; i++) {
+      const r = reps[i];
+      if (d === BLACK && forbidden(r)) continue;
+      make(r);
+      const ok = attack(vd, td, p + 1);
+      unmake();
+      if (!ok) return false;
+    }
+    return true;
+  }
+  function vct(vd, td, p, budget) { vctBudget = budget; return attack(vd, td, p); }
   const makesFiveAfter = (s, color) => { // the stone just placed on s made a five?
     for (const [dr, dc] of DIRS) { const n = run(s, color, dr, dc); if (exactFive(color) ? n === 5 : n >= 5) return true; }
     return false;
@@ -291,7 +412,7 @@ function GomokuEngine(opts) {
   const tKey = new Int32Array(TT_SIZE), tScore = new Int32Array(TT_SIZE), tMove = new Int16Array(TT_SIZE).fill(-1);
   const tDepth = new Int8Array(TT_SIZE), tFlag = new Int8Array(TT_SIZE);
   let nodes = 0, deadline = 0, stopped = false, maxNodes = 0, rootBest = -1;
-  const BEAM = opts.beam || 10, VCFD = opts.vcf || 6, LMR = opts.lmr === undefined ? 1 : opts.lmr, LMR_FROM = opts.lmrFrom || 5;
+  const BEAM = opts.beam || 10, VCFD = opts.vcf || 6, VCTD = opts.vct || 0, VCTB = opts.vctb || 400, RVCT = opts.rvct || 0, RVCTB = opts.rvctb || 3000, GUARD = opts.guard || 0, GUARDB = opts.guardb || 600, GUARD_VD = opts.guardvd || 8, LMR = opts.lmr === undefined ? 1 : opts.lmr, LMR_FROM = opts.lmrFrom || 5;
   function timeUp() {
     if ((nodes & 255) === 0 && ((deadline && Date.now() >= deadline) || (maxNodes && nodes >= maxNodes))) stopped = true;
     return stopped;
@@ -311,7 +432,7 @@ function GomokuEngine(opts) {
       moves = [theirs[0]];
     }
     if (depth <= 0 && !moves) {
-      if (vcf(VCFD, p)) return WIN - p - 20;
+      if (VCTD ? vct(VCFD, VCTD, p, VCTB) : vcf(VCFD, p)) return WIN - p - 20;
       return evaluate();
     }
     const idx = h1 & TT_MASK;
@@ -369,6 +490,11 @@ function GomokuEngine(opts) {
     const mine = fivePoints(stm, []);
     if (mine.length) { info.move = mine[0]; info.score = WIN - 1; info.ms = Date.now() - t0; return info; }
     let best = candidates(0).find((s) => legalFor(s)) ?? legal[0];
+    // a forced win by fours and open threes from here (searched once, deeper than at the leaves)
+    if (RVCT) {
+      vctMove = -1;
+      if (vct(12, RVCT, 0, RVCTB) && vctMove >= 0) { info.move = vctMove; info.score = WIN - 30; info.ms = Date.now() - t0; return info; }
+    }
     const maxDepth = cfg.depth || 30;
     for (let d = 1; d <= maxDepth; d++) {
       rootBest = -1;
@@ -380,8 +506,23 @@ function GomokuEngine(opts) {
       if (cfg.time && Date.now() - t0 > cfg.time * 0.45) break;
       if (maxNodes && nodes > maxNodes * 0.5) break;
     }
+    // does the opponent win by fours and threes after my move? then look for a move that stops that
+    if (GUARD && Math.abs(info.score) < WIN_BOUND) best = guard(best, t0, cfg);
     info.move = best; info.nodes = nodes; info.ms = Date.now() - t0;
     return info;
+  }
+  function guard(best, t0, cfg) {
+    const opp = 3 - stm, limit = cfg.time ? t0 + cfg.time * 1.3 : 0;
+    const list = [best];
+    for (const m of candidates(BEAM * 2)) if (m !== best && legalFor(m)) list.push(m);
+    for (let i = 0; i < list.length && i < 24; i++) {
+      if (i && limit && Date.now() > limit) break;
+      make(list[i]);
+      const lost = vct(GUARD_VD, GUARD, 0, GUARDB);
+      unmake();
+      if (!lost) return list[i];
+    }
+    return best;
   }
 
   // ---------- for the page ----------

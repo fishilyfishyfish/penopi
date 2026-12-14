@@ -139,6 +139,8 @@ function OwareEngine(opts) {
   const MV = [];
   for (let i = 0; i < MAXP; i++) MV.push([]);
   const HIST = new Int32Array(12);
+  const SC = [], OR = [];
+  for (let i = 0; i < MAXP; i++) { SC.push(new Float64Array(6)); OR.push(new Int8Array(6)); }
   const tmp = new Int8Array(14);
   let nodes = 0, deadline = 0, stopped = false, maxNodes = 0, rootBest = -1;
   function timeUp() {
@@ -165,19 +167,21 @@ function OwareEngine(opts) {
         if (fl === 1 || (fl === 2 && s >= beta) || (fl === 3 && s <= alpha)) return s;
       }
     }
-    // order: table move, then by seeds captured, then history
-    const sc = [];
-    for (let k = 0; k < moves.length; k++) {
+    // order: table move, then by seeds captured, then history (insertion sort on preallocated arrays)
+    const nm = moves.length, sc = SC[p], order = OR[p];
+    for (let k = 0; k < nm; k++) {
       const m = moves[k];
-      if (m === ttMove) { sc.push(1e9); continue; }
-      tmp.set(b);
-      sc.push(sow(tmp, m, stm, null) * 1e6 + HIST[m]);
+      let v;
+      if (m === ttMove) v = 1e9;
+      else { tmp.set(b); v = sow(tmp, m, stm, null) * 1e6 + HIST[m]; }
+      let j = k;
+      while (j > 0 && sc[j - 1] < v) { sc[j] = sc[j - 1]; order[j] = order[j - 1]; j--; }
+      sc[j] = v; order[j] = k;
     }
-    const order = moves.map((_, i) => i).sort((x, y) => sc[y] - sc[x]);
     const a0 = alpha;
     let best = -INF, bestMove = -1, n = 0;
-    for (const i of order) {
-      const m = moves[i];
+    for (let oi = 0; oi < nm; oi++) {
+      const m = moves[order[oi]];
       make(m);
       let v;
       if (n++ === 0) v = -search(depth - 1, -beta, -alpha, p + 1, pv);

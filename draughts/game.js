@@ -10,7 +10,7 @@ import { MOVE_FIGS, KING_FIGS, RULE_FIGS } from './figures.js';
 import { gridSvg, hopPiece, trail, wipe } from '../shared/sketch.js';
 import { reduced } from '../shared/character.js';
 
-const THINK_MS = 2500, HARD_LIMIT = THINK_MS + 4000;
+const THINK_MS = 2500, PONDER_MS = 500, HARD_LIMIT = THINK_MS + 4000;
 const R = globalThis.DraughtsEngine({ ttBits: 8 });
 const WIN = R.WIN, MATE = R.MATE_BOUND, NUM = R.NUM;
 const sideName = (p) => (p === 1 ? '백' : '흑');
@@ -20,7 +20,7 @@ const plain = (m) => ({ from: m.from, to: m.to, caps: m.caps.slice() }); // what
 
 let api, boardEl, sqEls = [];
 let human = 1, moves = [], state = null, sel = -1, via = [], playing = false, g = 0, askRoute = false;
-let engine = null, localE = null;
+let engine = null, localE = null, ponder = null;
 
 function replay() {
   R.setStart();
@@ -48,11 +48,25 @@ async function think(time) {
     return localE.think({ time: Math.min(time, 600), depth: ez.depth });
   }
 }
+// on my time: short searches of the position I'm to move in, one after another, until I move. The worker keeps its
+// transposition table between searches, so what it learns about my likely replies is there when it's its turn.
+// Not when easing (봐주기): then it is meant to think less.
+function startPonder() {
+  if (easePlan('draughts', 1e6).time !== 1e6) return;
+  const my = g, ply = moves.length;
+  ponder = (async () => {
+    while (my === g && playing && moves.length === ply && state && !state.result && state.stm === human) {
+      if (!(await think(PONDER_MS))) break;
+    }
+  })();
+}
 async function engineMove() {
   const my = g;
   api.engineTurn({ color: colorOf(3 - human) });
   render();
   const t0 = Date.now();
+  if (ponder) { await ponder; ponder = null; }
+  if (my !== g) return;
   const info = await think(THINK_MS);
   if (my !== g || !info) return;
   if (Date.now() - t0 < 500) await new Promise((r) => setTimeout(r, 500));
@@ -76,7 +90,7 @@ function commit(m, info) {
 function next() {
   if (!playing) return;
   if (state.result) { finish(); return; }
-  if (state.stm === human) api.yourTurn({ color: colorOf(human), label: sideName(human), text: myStatus() });
+  if (state.stm === human) { api.yourTurn({ color: colorOf(human), label: sideName(human), text: myStatus() }); startPonder(); }
   else engineMove();
   render();
 }
@@ -236,7 +250,7 @@ function scribble(s, v) {
   setTimeout(() => el.remove(), 900);
 }
 const clearDoodles = () => { for (const e of boardEl.querySelectorAll('.trail, .ghost')) e.remove(); };
-function stop() { g++; if (engine) engine.restart(); }
+function stop() { g++; ponder = null; if (engine) engine.restart(); }
 
 export default {
   id: 'draughts',

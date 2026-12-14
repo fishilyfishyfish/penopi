@@ -18,11 +18,14 @@ function player(spec) {
   const [head, ...kv] = spec.split(',');
   const [kind, amount] = head.split(':');
   const weights = {};
-  let Eng = DraughtsEngine;
-  for (const p of kv) { const [k, v] = p.split('='); if (k === 'file') Eng = require(v).DraughtsEngine; else weights[k] = Number(v); }
+  let Eng = DraughtsEngine, pond = 0; // pond=T: also thinks T ms per slice about the position before the opponent's last move (my time on the site)
+  for (const p of kv) { const [k, v] = p.split('='); if (k === 'file') Eng = require(v).DraughtsEngine; else if (k === 'pond') pond = Number(v); else weights[k] = Number(v); }
   const E = Eng({ ttBits: 18, weights });
   const cfg = kind === 'ms' ? { time: Number(amount), soft: 0.5 } : { nodes: Number(amount), soft: 1 };
-  return (moves) => { E.setStart(); for (const m of moves) E.play(m); return E.think(cfg).move; };
+  return (moves) => {
+    if (pond && moves.length > 3) { E.setStart(); for (const m of moves.slice(0, -1)) E.play(m); for (let t = 0; t < (cfg.time || 0); t += pond) E.think({ time: pond }); }
+    E.setStart(); for (const m of moves) E.play(m); return E.think(cfg).move;
+  };
 }
 function game(white, black, opening) {
   const R = DraughtsEngine({ ttBits: 8 });

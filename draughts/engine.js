@@ -155,6 +155,12 @@ function DraughtsEngine(opts) {
     }
     return false;
   }
+  // quiet moves never change for a (piece, from, to): made once, shared, never written to
+  const QM = new Array(4 * 10000);
+  function quiet(p, s, v, promote) {
+    const k = (p - 1) * 10000 + s * 100 + v;
+    return QM[k] || (QM[k] = { from: s, to: v, path: PATH1[v], caps: NOCAPS, promote, piece: p });
+  }
   function genMoves(side) {
     const out = [];
     if (hasCapture(side)) { genCaptures(side, out); return out; }
@@ -164,11 +170,11 @@ function DraughtsEngine(opts) {
       if (p < mine || p > mine + 1) continue;
       if (p === mine + 1) {
         for (let k = 0; k < 4; k++) for (let v = NB[s * 4 + k]; v >= 0 && board[v] === 0; v = NB[v * 4 + k])
-          out.push({ from: s, to: v, path: PATH1[v], caps: NOCAPS, promote: false, piece: p });
+          out.push(quiet(p, s, v, false));
       } else {
         for (let k = k0; k < k0 + 2; k++) {
           const v = NB[s * 4 + k];
-          if (v >= 0 && board[v] === 0) out.push({ from: s, to: v, path: PATH1[v], caps: NOCAPS, promote: PROMO_ROW[v] === endRow, piece: p });
+          if (v >= 0 && board[v] === 0) out.push(quiet(p, s, v, PROMO_ROW[v] === endRow));
         }
       }
     }
@@ -278,6 +284,7 @@ function DraughtsEngine(opts) {
     if ((nodes & 1023) === 0 && ((deadline && Date.now() >= deadline) || (maxNodes && nodes >= maxNodes))) stopped = true;
     return stopped;
   }
+  const LMRI = opts.lmri || 4, LMR2 = opts.lmr2 || 0;
   const SCORES = new Float64Array(256);
   function ordered(moves, p, ttc) {
     const n = moves.length;
@@ -303,10 +310,10 @@ function DraughtsEngine(opts) {
     }
     return moves;
   }
-  function qsearch(alpha, beta, p) {
+  function qsearch(alpha, beta, p, gen) {
     nodes++;
     if (timeUp()) return 0;
-    const moves = genMoves(stm);
+    const moves = gen || genMoves(stm);
     if (!moves.length) return -(WIN - p);
     const captures = moves[0].caps.length > 0;
     if (!captures) { // quiet: stand pat
@@ -332,7 +339,7 @@ function DraughtsEngine(opts) {
     const moves = genMoves(stm);
     if (!moves.length) return -(WIN - p);
     const forcedCapture = moves[0].caps.length > 0;
-    if (depth <= 0 && !forcedCapture) return qsearch(alpha, beta, p);
+    if (depth <= 0 && !forcedCapture) return qsearch(alpha, beta, p, moves);
     if (depth <= 0) depth = 1; // never stop the search in the middle of a capture exchange
     nodes++;
     if (timeUp()) return 0;
@@ -354,7 +361,8 @@ function DraughtsEngine(opts) {
       let sc;
       if (i === 0) sc = -search(depth - 1 + ext, -beta, -alpha, p + 1, pv);
       else {
-        const r = depth >= 3 && i >= 4 && !m.caps.length && !m.promote ? 1 : 0;
+        let r = depth >= 3 && i >= LMRI && !m.caps.length && !m.promote ? 1 : 0;
+        if (r && LMR2 && depth >= 6 && i >= LMR2) r = 2;
         sc = -search(depth - 1 - r + ext, -alpha - 1, -alpha, p + 1, false);
         if (sc > alpha && r) sc = -search(depth - 1 + ext, -alpha - 1, -alpha, p + 1, false);
         if (sc > alpha && sc < beta) sc = -search(depth - 1 + ext, -beta, -alpha, p + 1, true);

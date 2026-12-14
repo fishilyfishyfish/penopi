@@ -18,9 +18,9 @@ function player(spec) {
   const [head, ...kv] = spec.split(',');
   const [kind, amount] = head.split(':');
   const weights = {};
-  let Eng = DraughtsEngine, pond = 0; // pond=T: also thinks T ms per slice about the position before the opponent's last move (my time on the site)
-  for (const p of kv) { const [k, v] = p.split('='); if (k === 'file') Eng = require(v).DraughtsEngine; else if (k === 'pond') pond = Number(v); else weights[k] = Number(v); }
-  const E = Eng({ ttBits: 18, weights });
+  let Eng = DraughtsEngine, pond = 0; const eo = {}; // pond=T: also thinks T ms per slice about the position before the opponent's last move (my time on the site)
+  for (const p of kv) { const [k, v] = p.split('='); if (k === 'file') Eng = require(v).DraughtsEngine; else if (k === 'pond') pond = Number(v); else if (['lmri', 'lmr2'].includes(k)) eo[k] = Number(v); else weights[k] = Number(v); }
+  const E = Eng({ ttBits: 18, weights, ...eo });
   const cfg = kind === 'ms' ? { time: Number(amount), soft: 0.5 } : { nodes: Number(amount), soft: 1 };
   return (moves) => {
     if (pond && moves.length > 3) { E.setStart(); for (const m of moves.slice(0, -1)) E.play(m); for (let t = 0; t < (cfg.time || 0); t += pond) E.think({ time: pond }); }

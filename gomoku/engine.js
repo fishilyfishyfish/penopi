@@ -45,6 +45,8 @@ function GomokuEngine(opts) {
   const NW = WIN_CELLS.length;
   const cnt = [null, new Int8Array(NW), new Int8Array(NW)];
   const total = [0, 0, 0];
+  // windows by how many stones of one colour they hold (and none of the other): H[colour][1..5]
+  const H = [null, new Int32Array(6), new Int32Array(6)];
   const worth = (w, color) => (cnt[3 - color][w] ? 0 : T[cnt[color][w]]);
   // squares within two of a stone (candidate moves)
   const near = new Int16Array(NN);
@@ -94,11 +96,11 @@ function GomokuEngine(opts) {
       const w = ws[i], a = cc[w], b = oo[w];
       if (b === 0) {
         if (a >= 2 && a <= 4) hotRemove(color, a, w);
-        cc[w] = a + 1; total[color] += T[a + 1] - T[a];
+        cc[w] = a + 1; total[color] += T[a + 1] - T[a]; H[color][a]--; H[color][a + 1]++;
         if (a >= 1 && a <= 3) hotAdd(color, a + 1, w);
       } else {
         cc[w] = a + 1;
-        if (a === 0) { total[opp] -= T[b]; if (b >= 2 && b <= 4) hotRemove(opp, b, w); }
+        if (a === 0) { total[opp] -= T[b]; H[opp][b]--; if (b >= 2 && b <= 4) hotRemove(opp, b, w); }
       }
     }
     board[s] = color; count++;
@@ -111,11 +113,11 @@ function GomokuEngine(opts) {
       const w = ws[i], a = cc[w], b = oo[w]; // a >= 1: the stone is in the window
       if (b === 0) {
         if (a >= 2 && a <= 4) hotRemove(color, a, w);
-        cc[w] = a - 1; total[color] += T[a - 1] - T[a];
+        cc[w] = a - 1; total[color] += T[a - 1] - T[a]; H[color][a]--; H[color][a - 1]++;
         if (a >= 3 && a <= 5) hotAdd(color, a - 1, w);
       } else {
         cc[w] = a - 1;
-        if (a === 1) { total[opp] += T[b]; if (b >= 2 && b <= 4) hotAdd(opp, b, w); }
+        if (a === 1) { total[opp] += T[b]; H[opp][b]++; if (b >= 2 && b <= 4) hotAdd(opp, b, w); }
       }
     }
     board[s] = 0; count--;
@@ -266,7 +268,19 @@ function GomokuEngine(opts) {
   }
 
   // ---------- evaluation and ordering ----------
-  const evaluate = () => total[stm] - total[3 - stm] + 30;
+  // opts.ev = {me: [w1..w4], them: [w1..w4], tempo}: windows with 1–4 stones of the side to move and of the other side weighed apart
+  // (optionally by colour: ev.black / ev.white with the same shape). Without it: T for both, + 30.
+  // Default fitted 2026-12-17 to 2.5만 self-play positions (see CLAUDE.md); ev: 0 gives the old T + 30.
+  const EV0 = { me: [14.8, 103.9, 299.7, 2400], them: [9.7, 62.6, 363.5, 2400], tempo: 30.7 };
+  const ev = opts.ev === undefined ? EV0 : opts.ev;
+  const EV = ev ? [null, ev.black || ev, ev.white || ev] : null;
+  const evaluate = EV
+    ? () => {
+      const e = EV[stm], a = H[stm], b = H[3 - stm];
+      return Math.round(e.me[0] * a[1] + e.me[1] * a[2] + e.me[2] * a[3] + e.me[3] * a[4]
+        - e.them[0] * b[1] - e.them[1] * b[2] - e.them[2] * b[3] - e.them[3] * b[4] + e.tempo);
+    }
+    : () => total[stm] - total[3 - stm] + 30;
   // what one more stone adds to a window that holds `n` stones of my colour and none of theirs (GA), or takes away from a window
   // that holds n of theirs and none of mine (GB)
   const GA = [], GB = [];
@@ -548,7 +562,7 @@ function GomokuEngine(opts) {
   return {
     N, BLACK, WHITE, WIN, WIN_BOUND,
     setRule(r) { rule = r; }, get rule() { return rule; },
-    setStart, setPosition, play: make, undo: unmake, legalMoves, forbidden: (s) => stm === BLACK && forbidden(s), status, think, evaluate, sqName,
+    setStart, setPosition, play: make, undo: unmake, legalMoves, hist: (c) => Array.from(H[c]), forbidden: (s) => stm === BLACK && forbidden(s), status, think, evaluate, sqName,
     fivePoints: (color) => fivePoints(color, []), vcf: (d) => vcf(d || 10, 0), shape, fiveLine,
     get stm() { return stm; }, get board() { return board; }, get count() { return count; }, get last() { return history[history.length - 1]; },
   };

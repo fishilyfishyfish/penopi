@@ -199,7 +199,7 @@ function GoEngine(opts) {
   const P = Board(), empt = new Int16Array(N * N), cand = new Int16Array(8), lib2 = new Int16Array(4);
   const seq = new Int16Array(N * N * 3), seqCol = new Int8Array(N * N * 3);
   let seqLen = 0;
-  let rs = 0x12345678;
+  let rs = (opts.seed >>> 0) || 0x12345678; // playout randomness (parallel workers each get their own seed)
   const rnd = (n) => { rs ^= rs << 13; rs ^= rs >>> 17; rs ^= rs << 5; return ((rs >>> 0) % n); };
   // ---------- 3×3 patterns (the usual Monte Carlo go shapes: hane, cuts, edge blocks) ----------
   // Written with X and O for the two colours (either way round), '.' empty, 'x' not X, 'o' not O, '?' anything,
@@ -390,12 +390,16 @@ function GoEngine(opts) {
     nFirst[node] = first; nCount[node] = used - first;
     return true;
   }
+  // the other workers' root counts (cfg.share), added at the root while choosing, so all trees spend their time on the
+  // moves that look best over all of them
+  const shV = new Float64Array(N * N + 1), shW = new Float64Array(N * N + 1);
+  let shTot = 0, shOn = false;
   function select(node) {
-    const f = nFirst[node], n = nCount[node];
+    const f = nFirst[node], n = nCount[node], sh = shOn && node === root;
     let best = f, bv = -1e9;
-    const lnN = Math.log(nVis[node] + 1);
+    const lnN = Math.log(nVis[node] + (sh ? shTot : 0) + 1);
     for (let k = 0; k < n; k++) {
-      const ch = f + k, v = nVis[ch], q = nWin[ch] / v;
+      const ch = f + k, v = nVis[ch] + (sh ? shV[k] : 0), q = (nWin[ch] + (sh ? shW[k] : 0)) / v;
       const rv = rVis[ch], beta = rv / (rv + v + rv * v / RAVE_K);
       const amaf = rv > 0 ? rWin[ch] / rv : q;
       const val = (1 - beta) * q + beta * amaf + UCT_C * Math.sqrt(lnN / v);
@@ -456,25 +460,45 @@ function GoEngine(opts) {
     cfg = cfg || {};
     const t0 = Date.now(), deadline = cfg.time ? t0 + cfg.time : 0, maxP = cfg.playouts || 0;
     if (nFirst[root] < 0) { copy(S, G); const last = moveList.length && moveList[moveList.length - 1] !== PASS ? POINTS[moveList[moveList.length - 1]] : -1; nVis[root] = PRIOR_N + 1; expand(root, S, last); }
+    // Parallel search (several workers, each its own tree): cfg.part 'search' only searches and returns the root's
+    // children [move, visits, wins]; 'decide' doesn't search and picks the move with cfg.extra (the other workers'
+    // roots, summed) added to this tree's root. cfg.total = playouts of all of them.
+    shOn = !!cfg.share; shTot = 0;
+    if (shOn) {
+      const f0 = nFirst[root], at = new Map();
+      shV.fill(0); shW.fill(0);
+      for (let k = 0; k < nCount[root]; k++) { const m = nMove[f0 + k]; at.set(m === PASS ? PASS : OUT[m], k); }
+      for (const [s, v, w] of cfg.share) { const k = at.get(s); if (k !== undefined) { shV[k] += v; shW[k] += w; shTot += v; } }
+    }
     let n = 0;
-    for (;;) {
+    if (cfg.part !== 'decide') for (;;) {
       if (used + N * N + 1 >= MAXN) compact(root); // store full: keep the well-visited part and go on growing
       simulate(); n++;
       if (maxP && n >= maxP) break;
       if ((n & 63) === 0 && deadline && Date.now() >= deadline) break;
       if (!deadline && !maxP && n >= 5000) break;
     }
-    // the most visited legal move (superko checked here); pass if nothing better
     const f = nFirst[root];
+    if (cfg.part === 'search') {
+      const out = [];
+      for (let k = 0; k < nCount[root]; k++) { const ch = f + k, m = nMove[ch]; out.push([m === PASS ? PASS : OUT[m], nVis[ch], nWin[ch]]); }
+      return { root: out, playouts: n, ms: Date.now() - t0 };
+    }
+    const exV = new Float64Array(NP + 1), exW = new Float64Array(NP + 1); // by point, pass at NP
+    if (cfg.extra) for (const [s, v, w] of cfg.extra) { const i = s === PASS ? NP : POINTS[s]; exV[i] += v; exW[i] += w; }
+    const vis = (ch) => nVis[ch] + exV[nMove[ch] === PASS ? NP : nMove[ch]];
+    const wins = (ch) => nWin[ch] + exW[nMove[ch] === PASS ? NP : nMove[ch]];
+    if (cfg.total) n = cfg.total;
+    // the most visited legal move (superko checked here); pass if nothing better
     let best = -1, bv = -1, bw = 0;
     for (let k = 0; k < nCount[root]; k++) {
       const ch = f + k, m = nMove[ch];
-      if (nVis[ch] <= bv) continue;
+      if (vis(ch) <= bv) continue;
       if (m !== PASS && !legalGame(m)) continue;
-      best = ch; bv = nVis[ch];
+      best = ch; bv = vis(ch);
     }
     const info = { move: PASS, winrate: 0.5, playouts: n, ms: Date.now() - t0 };
-    if (best >= 0) { info.move = nMove[best] === PASS ? PASS : OUT[nMove[best]]; bw = nWin[best] / nVis[best]; info.winrate = bw; }
+    if (best >= 0) { info.move = nMove[best] === PASS ? PASS : OUT[nMove[best]]; bw = wins(best) / vis(best); info.winrate = bw; }
     // passing is fine when the opponent just passed and I win as things stand
     // (only when the board is settled: almost every point clearly owned in the playouts, and the search agrees)
     if (passesInRow === 1 && info.winrate > 0.7) {

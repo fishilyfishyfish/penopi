@@ -4,7 +4,7 @@
 // (a pale stone), tap it again to play (the cells are small, like gomoku's points). The swap rule: on the second move
 // 백 may take 흑's first stone ("바꾸기" under the board), which turns into a 백 stone at the mirrored cell.
 import { LINES } from './lines.js';
-import { workerClient, TimeoutError } from '../shared/engine.js';
+import { workerPool, spareCores, sumRoots, parallelSearch, TimeoutError } from '../shared/engine.js';
 import { easePlan } from '../shared/ease.js';
 import { ponderer } from '../shared/ponder.js';
 import { HEX_FIG } from './figures.js';
@@ -21,7 +21,7 @@ const W3 = Math.sqrt(3);
 
 let api, boardEl, cellEls = [];
 let N = 9, human = 1, moves = [], state = null, playing = false, g = 0, pending = -1;
-let engine = null, localE = null;
+let localE = null;
 
 function replay() {
   R.setup(N);
@@ -31,14 +31,20 @@ function replay() {
 }
 
 // ---------- thinking ----------
-function client() {
-  if (!engine) engine = workerClient(new URL('./worker.js', import.meta.url), { type: 'classic' });
-  return engine;
-}
+// Several workers search the same position side by side, each its own tree, sharing root counts between rounds
+// (shared/engine.js parallelSearch); the move is the most visited one over all their roots.
+const pool = workerPool(new URL('./worker.js', import.meta.url), { type: 'classic' });
 async function think(time) {
-  const ez = easePlan('yukgak', time); time = ez.time; // 봐주기 (shared/ease.js): less time
+  const ez = easePlan('yukgak', time); // 봐주기 (shared/ease.js): less time, one worker
+  const k = ez.time < time ? 1 : spareCores(3);
+  time = ez.time;
   try {
-    return await client().call({ size: N, moves: moves.slice(), time }, { timeout: HARD_LIMIT });
+    const req = { size: N, moves: moves.slice(), time };
+    if (k === 1) return await pool.client(0).call(req, { timeout: HARD_LIMIT });
+    const parts = (await parallelSearch(pool, k, req, time, HARD_LIMIT)).filter((p) => p.ok);
+    let best = null;
+    for (const e of sumRoots(parts.map((p) => p.root))) if (!best || e[1] > best[1]) best = e;
+    return { move: best[0], p: best[1] ? best[2] / best[1] : 0.5, playouts: parts.reduce((t, p) => t + p.playouts, 0) };
   } catch (err) {
     if (/다시 시작/.test(err.message)) return null;
     if (!(err instanceof TimeoutError)) console.warn(err);
@@ -187,7 +193,7 @@ function render(anim) {
   const d = st.winner && st.chain.length ? 'M' + st.chain.map((s) => centre(s).map((v) => v.toFixed(1)).join(' ')).join(' L') : '';
   if (chainEl.getAttribute('d') !== d) chainEl.setAttribute('d', d);
 }
-function stop() { g++; pond.cancel(); if (engine) engine.restart(); }
+function stop() { g++; pond.cancel(); pool.restart(); }
 
 export default {
   id: 'yukgak',

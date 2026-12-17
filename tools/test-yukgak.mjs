@@ -71,6 +71,8 @@ function naiveWinner(b, N) {
   for (const m of moves) E.play(m);
   let info = E.think({ playouts: 4000 });
   check(info.move === at(3, 2), `takes the winning cell: ${info.move}`);
+  const top = info.root.reduce((a, b) => (b[1] > a[1] ? b : a));
+  check(top[0] === info.move && info.root.length === N * N - moves.length, 'root list: the move is the most visited child');
   // the same position with 백 to move: 백 blocks one of the two cells 흑 could join with (or wins first)
   E = HexEngine({ size: N, seed: 4 });
   for (const m of moves.slice(0, 7)) E.play(m); // 흑 at (4,2) needs only (3,2); 백 to move

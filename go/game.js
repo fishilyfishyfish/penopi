@@ -4,7 +4,7 @@
 // board passes. Two passes in a row end the game: dead stones are found by playing the position out many times,
 // crossed out, and the area is counted.
 import { LINES } from './lines.js';
-import { workerClient, TimeoutError } from '../shared/engine.js';
+import { workerPool, spareCores, sumRoots, parallelSearch, TimeoutError } from '../shared/engine.js';
 import { easePlan } from '../shared/ease.js';
 import { ponderer } from '../shared/ponder.js';
 import { BREATH_FIGS, KO_FIGS, SUICIDE_FIGS } from './figures.js';
@@ -18,7 +18,7 @@ const sideName = (c) => (c === 1 ? '흑' : '백');
 
 let api, boardEl, ptEls = [], svgEl = null;
 let human = 1, moves = [], state = null, playing = false, g = 0, final = null, resigned = 0;
-let engine = null, localE = null;
+let localE = null;
 
 function replay() {
   R.setStart();
@@ -28,14 +28,19 @@ function replay() {
 }
 
 // ---------- thinking ----------
-function client() {
-  if (!engine) engine = workerClient(new URL('./worker.js', import.meta.url), { type: 'classic' });
-  return engine;
-}
+// Several workers search the same position side by side, each its own tree, sharing root counts between rounds
+// (shared/engine.js parallelSearch); the first one then picks the move with the others' root counts added
+// (go/engine.js think, part 'search'/'decide').
+const pool = workerPool(new URL('./worker.js', import.meta.url), { type: 'classic' });
 async function think(time) {
-  const ez = easePlan('go', time); time = ez.time; // 봐주기 (shared/ease.js): less time
+  const ez = easePlan('go', time); // 봐주기 (shared/ease.js): less time, one worker
+  const k = ez.time < time ? 1 : spareCores(3);
+  time = ez.time;
   try {
-    return await client().call({ moves: moves.slice(), time }, { timeout: HARD_LIMIT });
+    if (k === 1) return await pool.client(0).call({ moves: moves.slice(), time }, { timeout: HARD_LIMIT });
+    const parts = await parallelSearch(pool, k, { moves: moves.slice(), part: 'search' }, time, HARD_LIMIT);
+    const helped = parts.slice(1).filter((p) => p.ok), total = parts.reduce((t, p) => t + p.playouts, 0);
+    return await pool.client(0).call({ moves: moves.slice(), part: 'decide', extra: sumRoots(helped.map((p) => p.root)), total }, { timeout: HARD_LIMIT });
   } catch (err) {
     if (/다시 시작/.test(err.message)) return null;
     if (!(err instanceof TimeoutError)) console.warn(err);
@@ -183,7 +188,7 @@ function render(anim, gone, before) {
     setTimeout(() => el.remove(), 900);
   }
 }
-function stop() { g++; pond.cancel(); if (engine) engine.restart(); }
+function stop() { g++; pond.cancel(); pool.restart(); }
 
 export default {
   id: 'go',

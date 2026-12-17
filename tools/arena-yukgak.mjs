@@ -1,6 +1,7 @@
 // Engine vs engine for yukgak/engine.js (육각잇기): node tools/arena-yukgak.mjs <A> <B> [pairs = 10] [size = 9] [threads = 4] [seed = 7]
 // A player: "p:N" (playouts) or "ms:T", then ",key=value" engine options (expand, raveK, uct; fresh=1: a new tree every
-// move; pond=1: also thinks as long again on the opponent's turn, like 미리 생각). Each pair starts from the
+// move; pond=1: also thinks as long again on the opponent's turn, like 미리 생각; par=K: K engines side by side, roots
+// added up, like the page's parallel workers; sync=R: in R rounds, each tree sees the others' root counts). Each pair starts from the
 // same random first stone (no swap) and swaps colours. Prints A's score (no draws).
 import { Worker, isMainThread, parentPort, workerData } from 'worker_threads';
 import { createRequire } from 'module';
@@ -39,11 +40,27 @@ if (isMainThread) {
     const [kind, val] = head.split(':');
     const o = { size, seed: job.seed * 7 + k };
     for (const x of kv) { const [a, b] = x.split('='); o[a] = Number(b); }
-    const E = HexEngine(o);
+    const Es = Array.from({ length: o.par || 1 }, (_, i) => HexEngine({ ...o, seed: o.seed + 7919 * i }));
     const cfg = kind === 'ms' ? { time: Number(val) } : { playouts: Number(val) };
     if (o.fresh) cfg.fresh = true;
-    const go = (moves) => { E.setup(size); for (const m of moves) E.play(m); let r = E.think(cfg).move; if (r < 0) { const l = E.legal().filter((x) => x >= 0); r = l[0]; } return r; };
-    go.ponder = (moves) => { if (o.pond) { E.setup(size); for (const m of moves) E.play(m); E.think(cfg); } };
+    const at = (moves) => { for (const E of Es) { E.setup(size); for (const m of moves) E.play(m); } };
+    const go = (moves) => {
+      at(moves);
+      const sum = new Map();
+      if (o.sync && Es.length > 1) { // rounds: each tree sees the others' root counts so far
+        const P = cfg.playouts, R = o.sync, last = Es.map(() => []);
+        for (let r = 0; r < R; r++) Es.forEach((E, i) => {
+          const share = last.filter((_, j) => j !== i).flat();
+          last[i] = E.think({ ...cfg, playouts: Math.ceil(P / R), share }).root;
+        });
+        for (const l of last) for (const [m, v] of l) sum.set(m, (sum.get(m) || 0) + v);
+      } else for (const E of Es) for (const [m, v] of E.think(cfg).root) sum.set(m, (sum.get(m) || 0) + v);
+      let r = -1, bv = -1;
+      for (const [m, v] of sum) if (v > bv) { bv = v; r = m; }
+      if (r < 0) { const l = Es[0].legal().filter((x) => x >= 0); r = l[0]; } // no swap in these games
+      return r;
+    };
+    go.ponder = (moves) => { if (o.pond) { at(moves); for (const E of Es) E.think(cfg); } };
     return go;
   };
   const game = (black, white) => {

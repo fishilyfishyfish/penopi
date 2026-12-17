@@ -99,16 +99,19 @@ function HexEngine(opts) {
     if (ply === 1) newNode(SWAP);
     return true;
   }
+  // the other workers' root counts (cfg.share), added at the root while choosing, so all trees spend their time on the moves
+  // that look best over all of them
+  let shV = new Float64Array(0), shW = new Float64Array(0), shTot = 0, shOn = false;
   function select(i) {
-    const c0 = nChild[i], n = nCount[i], lnN = Math.log(nVis[i] + 1);
+    const c0 = nChild[i], n = nCount[i], sh = shOn && i === root, lnN = Math.log(nVis[i] + (sh ? shTot : 0) + 1);
     let best = c0, bv = -1;
     for (let k = c0; k < c0 + n; k++) {
-      const v = nVis[k], rv = rVis[k];
+      const v = nVis[k] + (sh ? shV[k - c0] : 0), rv = rVis[k];
       let q;
       if (v + rv === 0) q = 0.6 + rnd(1000) * 1e-5; // first-play urgency
       else {
         const beta = rv / (rv + v + v * rv / RAVE_K + 1e-9);
-        const qa = rv ? rWin[k] / rv : 0.5, qm = v ? nWin[k] / v : 0.5;
+        const qa = rv ? rWin[k] / rv : 0.5, qm = v ? (nWin[k] + (sh ? shW[k - c0] : 0)) / v : 0.5;
         q = (1 - beta) * qm + beta * qa + (v ? UCT_C * Math.sqrt(lnN / v) : 0.1);
       }
       if (q > bv) { bv = q; best = k; }
@@ -147,7 +150,7 @@ function HexEngine(opts) {
       for (let k = c0; k < c0 + n; k++) if (nMove[k] === moves[i]) { next = k; break; }
       r = next;
     }
-    if (ok && r >= 0) compact(r);
+    if (ok && r === root) { /* same position: carry on */ } else if (ok && r >= 0) compact(r);
     else { used = 0; root = newNode(-1); }
     treeN = N; treeMoves = moves.slice();
   }
@@ -191,6 +194,14 @@ function HexEngine(opts) {
     const ply0 = moves.length, me = toMove;
     let playouts = 0;
     if (nCount[root] === 0 && !expand(root, board, ply0)) throw new Error('out of nodes');
+    shOn = !!cfg.share; shTot = 0;
+    if (shOn) {
+      const c0 = nChild[root], n = nCount[root], at = new Map();
+      if (shV.length < n) { shV = new Float64Array(n); shW = new Float64Array(n); }
+      shV.fill(0); shW.fill(0);
+      for (let k = 0; k < n; k++) at.set(nMove[c0 + k], k);
+      for (const [m, v, w] of cfg.share) { const k = at.get(m); if (k !== undefined) { shV[k] += v; shW[k] += w; shTot += v; } }
+    }
     while (true) {
       if ((playouts & 63) === 0 && ((deadline && Date.now() >= deadline) || (maxP && playouts >= maxP))) break;
       if (used + NN + 1 > CAP) compact(root); // store full: keep the well-visited part and go on growing
@@ -227,7 +238,10 @@ function HexEngine(opts) {
     let best = c0;
     for (let k = c0; k < c0 + n; k++) if (nVis[k] > nVis[best]) best = k;
     const v = nVis[best];
-    return { move: nMove[best], p: v ? nWin[best] / v : 0.5, playouts, ms: Date.now() - t0, nodes: used };
+    // root: the root's children [move, visits, wins], so several workers' searches can be added up (game.js)
+    const rootList = [];
+    for (let k = c0; k < c0 + n; k++) rootList.push([nMove[k], nVis[k], nWin[k]]);
+    return { move: nMove[best], p: v ? nWin[best] / v : 0.5, playouts, ms: Date.now() - t0, nodes: used, root: rootList };
   }
   function won(b) { // a finished position inside the tree: who connected (0 if nobody)
     if (connected(b, BLACK, null)) return BLACK;

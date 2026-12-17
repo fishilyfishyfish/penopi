@@ -127,6 +127,15 @@ function naiveArea(b) {
   }
   check(wins === 4, `engine won ${wins} of 4 against random`);
   console.log(`search: saves stones in atari; ${wins}/4 against random`);
+  // parallel search (the page's workers): three trees with their own seeds, the first decides with the others' roots
+  const Es = [1, 2, 3].map((seed) => GoEngine({ seed }));
+  for (const X of Es) for (const m of [at(4, 4), at(3, 4), at(4, 5), at(3, 5), at(8, 0), at(5, 4), at(8, 1), at(5, 5), at(8, 2), at(4, 6)]) X.play(m);
+  const parts = Es.map((X) => X.think({ playouts: 1500, part: 'search' }));
+  check(parts.every((r) => r.root.length > 0 && !('move' in r)), 'search part returns the root');
+  check(parts[1].root.some((x, i) => x[1] !== parts[2].root[i][1]), 'other seeds search differently');
+  const par = Es[0].think({ part: 'decide', extra: parts.slice(1).flatMap((r) => r.root), total: 4500 });
+  check(par.move === at(4, 3) && par.playouts === 4500, `parallel: saves the stones in atari: ${par.move}`);
+  console.log('parallel: three trees agree on saving the stones');
 }
 if (failures) { console.log(`${failures} failed`); process.exit(1); }
 console.log('ok');

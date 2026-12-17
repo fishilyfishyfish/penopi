@@ -7,6 +7,7 @@
 import { LINES } from './lines.js';
 import { workerClient, TimeoutError } from '../shared/engine.js';
 import { easePlan } from '../shared/ease.js';
+import { ponderer } from '../shared/ponder.js';
 import { MOVE_FIGS, PROMO_FIGS, NIFU_FIGS, DEAD_FIGS } from './figures.js';
 import { hopPiece, trail, wipe } from '../shared/sketch.js';
 import { reduced } from '../shared/character.js';
@@ -55,10 +56,18 @@ async function think(time) {
     return localE.think({ time: Math.min(time, 600), depth: ez.depth });
   }
 }
+// on my time (shared/ponder.js)
+const pond = ponderer('shogi', think);
+function startPonder() {
+  const my = g, ply = moves.length;
+  pond.start(() => my === g && playing && moves.length === ply && state && !state.result && state.side === human);
+}
 async function engineMove() {
   const my = g;
   api.engineTurn({ color: colorOf(human ^ 1) });
   render();
+  await pond.settle();
+  if (my !== g) return;
   const t0 = Date.now();
   const info = await think(THINK_MS);
   if (my !== g || !info) return;
@@ -83,7 +92,7 @@ function next() {
   tray();
   if (!playing) return;
   if (state.result) { finish(); return; }
-  if (state.side === human) api.yourTurn({ color: colorOf(human), label: sideName(human), text: myStatus() });
+  if (state.side === human) { api.yourTurn({ color: colorOf(human), label: sideName(human), text: myStatus() }); startPonder(); }
   else engineMove();
   render();
 }
@@ -288,7 +297,7 @@ function scribble(s, p) {
   setTimeout(() => el.remove(), 900);
 }
 const clearDoodles = () => { for (const e of boardEl.querySelectorAll('.trail, .ghost')) e.remove(); };
-function stop() { g++; if (engine) engine.restart(); }
+function stop() { g++; pond.cancel(); if (engine) engine.restart(); }
 
 export default {
   id: 'shogi',

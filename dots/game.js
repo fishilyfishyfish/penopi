@@ -5,6 +5,7 @@
 import { LINES } from './lines.js';
 import { workerClient, TimeoutError } from '../shared/engine.js';
 import { easePlan } from '../shared/ease.js';
+import { ponderer } from '../shared/ponder.js';
 import { BOX_FIGS } from './figures.js';
 import { reduced } from '../shared/character.js';
 
@@ -42,10 +43,18 @@ async function think(time) {
     return localE.think({ time: Math.min(time, 600), depth: ez.depth });
   }
 }
+// on my time (shared/ponder.js)
+const pond = ponderer('dots', think);
+function startPonder() {
+  const my = g, ply = moves.length;
+  pond.start(() => my === g && playing && moves.length === ply && state && !state.over && state.stm === human);
+}
 async function engineMove() {
   const my = g;
   api.engineTurn({ text: `${api.name} 차례 · 상자 ${scoreText()}` });
   render();
+  await pond.settle();
+  if (my !== g) return;
   const claimable = state.legal.some((l) => R.claims(l));
   const t0 = Date.now();
   const info = await think(claimable ? CLAIM_MS : THINK_MS);
@@ -107,7 +116,7 @@ const scoreText = () => `${state.score[human]}:${state.score[3 - human]}`; // mi
 function proceed() {
   if (!playing) return;
   if (state.over) { finish(); return; }
-  if (state.stm === human) api.yourTurn({ text: `내 차례 · 상자 ${scoreText()}` });
+  if (state.stm === human) { api.yourTurn({ text: `내 차례 · 상자 ${scoreText()}` }); startPonder(); }
   else engineMove();
   render();
 }
@@ -180,7 +189,7 @@ function render(anim) {
   svgEl.querySelector('.lines').innerHTML = lines;
   svgEl.querySelector('.boxes').innerHTML = boxes;
 }
-function stop() { g++; if (engine) engine.restart(); }
+function stop() { g++; pond.cancel(); if (engine) engine.restart(); }
 
 export default {
   id: 'dots',

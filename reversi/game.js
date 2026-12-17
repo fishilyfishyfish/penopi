@@ -6,6 +6,7 @@
 import { LINES } from './lines.js';
 import { workerClient, TimeoutError } from '../shared/engine.js';
 import { easePlan } from '../shared/ease.js';
+import { ponderer } from '../shared/ponder.js';
 import { FLIP_FIGS } from './figures.js';
 import { gridSvg } from '../shared/sketch.js';
 import { reduced } from '../shared/character.js';
@@ -45,6 +46,12 @@ async function think(time) {
     return localE.think({ time: Math.min(time, 600), depth: ez.depth });
   }
 }
+// on my time (shared/ponder.js)
+const pond = ponderer('reversi', think);
+function startPonder() {
+  const my = g, ply = moves.length;
+  pond.start(() => my === g && playing && moves.length === ply && state && !state.over && state.stm === human);
+}
 async function engineMove() {
   const my = g;
   api.engineTurn({ color: colorOf(3 - human), text: `${api.chip(colorOf(3 - human))}${api.name} 차례 · ${countText()}` });
@@ -55,6 +62,8 @@ async function engineMove() {
     commit(PASS, null);
     return;
   }
+  await pond.settle();
+  if (my !== g) return;
   const t0 = Date.now();
   const info = await think(THINK_MS);
   if (my !== g || !info) return;
@@ -134,6 +143,7 @@ function next() {
       return;
     }
     api.yourTurn({ color: colorOf(human), label: sideName(human), text: `${api.chip(colorOf(human))}내 차례 · ${countText()}` });
+    startPonder();
   } else engineMove();
   render();
 }
@@ -186,7 +196,7 @@ function render() {
     el.setAttribute('aria-label', NAME(s) + (c ? (c === 1 ? ' 흑' : ' 백') : ' 빈칸') + (targets.has(s) ? ', 둘 수 있음' : ''));
   }
 }
-function stop() { g++; flipping = new Map(); placed = -1; if (engine) engine.restart(); }
+function stop() { g++; pond.cancel(); flipping = new Map(); placed = -1; if (engine) engine.restart(); }
 
 export default {
   id: 'reversi',

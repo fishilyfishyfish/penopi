@@ -134,18 +134,66 @@ function HexEngine(opts) {
     }
     return connected(b, BLACK, null) ? BLACK : WHITE;
   }
-  let root = -1, rootKey = '';
+  // The tree is kept between searches: if this game continues the position the tree was built for, the subtree of
+  // the moves played since becomes the new tree (so a search builds on the last one and on thinking during the
+  // player's time), else it starts over. treeMoves is the game at the tree's root.
+  let root = -1, treeN = 0, treeMoves = [];
+  function reuse(fresh) {
+    let r = root;
+    const ok = !fresh && r >= 0 && treeN === N && treeMoves.length <= moves.length && treeMoves.every((m, i) => m === moves[i]);
+    if (ok) for (let i = treeMoves.length; i < moves.length && r >= 0; i++) {
+      const c0 = nChild[r], n = nCount[r];
+      let next = -1;
+      for (let k = c0; k < c0 + n; k++) if (nMove[k] === moves[i]) { next = k; break; }
+      r = next;
+    }
+    if (ok && r >= 0) compact(r);
+    else { used = 0; root = newNode(-1); }
+    treeN = N; treeMoves = moves.slice();
+  }
+  // Keep only node r's subtree, moved to the front of the store (r becomes node 0). If it would fill more than half
+  // the store, the children of the least visited nodes go (they grow again when visited). Children are made after
+  // their parent, in one block, so one forward pass marks the subtree and one more moves it down.
+  let mark = new Uint8Array(0), remap = new Int32Array(0);
+  function markFrom(r, minVis) {
+    mark.fill(0, 0, used); mark[r] = 1;
+    let n = 1;
+    for (let i = r; i < used; i++) {
+      if (!mark[i] || nCount[i] === 0 || (i !== r && nVis[i] < minVis)) continue;
+      const c0 = nChild[i];
+      for (let k = 0; k < nCount[i]; k++) mark[c0 + k] = 1;
+      n += nCount[i];
+    }
+    return n;
+  }
+  function compact(r) {
+    if (mark.length !== CAP) { mark = new Uint8Array(CAP); remap = new Int32Array(CAP); }
+    let minVis = 0;
+    while (markFrom(r, minVis) > CAP / 2) minVis = minVis ? minVis * 2 : EXPAND * 4;
+    let j = 0;
+    for (let i = r; i < used; i++) {
+      if (!mark[i]) continue;
+      remap[i] = j;
+      nMove[j] = nMove[i]; nVis[j] = nVis[i]; nWin[j] = nWin[i]; rVis[j] = rVis[i]; rWin[j] = rWin[i];
+      const c0 = nChild[i];
+      if (nCount[i] > 0 && mark[c0]) { nChild[j] = c0; nCount[j] = nCount[i]; } else { nChild[j] = -1; nCount[j] = 0; }
+      j++;
+    }
+    for (let i = 0; i < j; i++) if (nCount[i] > 0) nChild[i] = remap[nChild[i]];
+    used = j; root = 0;
+  }
   function think(cfg) {
     cfg = cfg || {};
     const t0 = Date.now(), deadline = cfg.time ? t0 + cfg.time : 0, maxP = cfg.playouts || 0;
     if (pb.length !== NN) { pb = new Int8Array(NN); empt = new Int16Array(NN); pos = new Int16Array(NN); }
     EXPAND = opts.expand || Math.max(2, Math.round(NN / 4));
-    used = 0; root = newNode(-1);
+    reuse(cfg.fresh);
     const ply0 = moves.length, me = toMove;
     let playouts = 0;
-    if (!expand(root, board, ply0)) throw new Error('out of nodes');
+    if (nCount[root] === 0 && !expand(root, board, ply0)) throw new Error('out of nodes');
     while (true) {
       if ((playouts & 63) === 0 && ((deadline && Date.now() >= deadline) || (maxP && playouts >= maxP))) break;
+      if (used + NN + 1 > CAP) compact(root); // store full: keep the well-visited part and go on growing
       pb.set(board);
       let i = root, depth = 0, col = toMove, ply = ply0, last = moves.length ? moves[moves.length - 1] : -1;
       // descend
@@ -186,7 +234,6 @@ function HexEngine(opts) {
     if (connected(b, WHITE, null)) return WHITE;
     return 0;
   }
-  void rootKey;
 
   setup(opts.size || 9);
   return {

@@ -1,5 +1,6 @@
 // Engine vs engine for go/engine.js: node tools/arena-go.mjs <A> <B> [games=10] [seed=1]
-// A player is "playouts:N" (or "ms:T") with ",key=value" engine options (patterns=0, raveK=…, uct=…) or ",file=path" for
+// A player is "playouts:N" (or "ms:T") with ",key=value" engine options (patterns=0, raveK=…, uct=…; pond=1: also thinks
+// as long again on the opponent's turn, like 미리 생각) or ",file=path" for
 // another engine file. Colours alternate; the first two moves are random; the result is counted by a referee engine.
 import { createRequire } from 'module';
 import path from 'path';
@@ -18,7 +19,7 @@ function player(spec) {
   let Eng = GoEngine;
   for (const p of kv) { const [k, v] = p.split('='); if (k === 'file') Eng = require(path.resolve(v)).GoEngine; else o[k] = Number(v); }
   const E = Eng(o), cfg = kind === 'ms' ? { time: Number(val) } : { playouts: Number(val) };
-  return { E, move: () => { const i = E.think(cfg); return i.resign ? 'resign' : i.move; } };
+  return { E, move: () => { const i = E.think(cfg); return i.resign ? 'resign' : i.move; }, ponder: () => { if (o.pond) E.think(cfg); } };
 }
 let score = 0;
 const t0 = Date.now();
@@ -29,6 +30,7 @@ for (let g = 0; g < GAMES; g++) {
   for (let k = 0; k < 2; k++) { const l = ref.legalMoves().filter((m) => m >= 0); const m = l[rnd(l.length)]; a.E.play(m); b.E.play(m); ref.play(m); }
   for (let k = 0; k < 220 && ref.status() !== 'over'; k++) {
     const mover = (ref.stm === 1) === aBlack ? a : b;
+    (mover === a ? b : a).ponder();
     const m = mover.move();
     if (m === 'resign') { result = mover === a ? 'B' : 'A'; break; }
     a.E.play(m); b.E.play(m); ref.play(m);

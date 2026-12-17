@@ -1,5 +1,6 @@
 // Engine vs engine for yukgak/engine.js (육각잇기): node tools/arena-yukgak.mjs <A> <B> [pairs = 10] [size = 9] [threads = 4] [seed = 7]
-// A player: "p:N" (playouts) or "ms:T", then ",key=value" engine options (expand, raveK, uct). Each pair starts from the
+// A player: "p:N" (playouts) or "ms:T", then ",key=value" engine options (expand, raveK, uct; fresh=1: a new tree every
+// move; pond=1: also thinks as long again on the opponent's turn, like 미리 생각). Each pair starts from the
 // same random first stone (no swap) and swaps colours. Prints A's score (no draws).
 import { Worker, isMainThread, parentPort, workerData } from 'worker_threads';
 import { createRequire } from 'module';
@@ -40,12 +41,19 @@ if (isMainThread) {
     for (const x of kv) { const [a, b] = x.split('='); o[a] = Number(b); }
     const E = HexEngine(o);
     const cfg = kind === 'ms' ? { time: Number(val) } : { playouts: Number(val) };
-    return (moves) => { E.setup(size); for (const m of moves) E.play(m); let r = E.think(cfg).move; if (r < 0) { const l = E.legal().filter((x) => x >= 0); r = l[0]; } return r; };
+    if (o.fresh) cfg.fresh = true;
+    const go = (moves) => { E.setup(size); for (const m of moves) E.play(m); let r = E.think(cfg).move; if (r < 0) { const l = E.legal().filter((x) => x >= 0); r = l[0]; } return r; };
+    go.ponder = (moves) => { if (o.pond) { E.setup(size); for (const m of moves) E.play(m); E.think(cfg); } };
+    return go;
   };
   const game = (black, white) => {
     const R = HexEngine({ size }), moves = [job.first];
     R.play(job.first);
-    while (!R.winner()) { const m = (R.toMove === 1 ? black : white)(moves); moves.push(m); R.play(m); }
+    while (!R.winner()) {
+      const [me, other] = R.toMove === 1 ? [black, white] : [white, black];
+      other.ponder(moves);
+      const m = me(moves); moves.push(m); R.play(m);
+    }
     return R.winner();
   };
   let s = game(player(A, 1), player(B, 2)) === 1 ? 1 : 0;

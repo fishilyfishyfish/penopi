@@ -6,6 +6,7 @@
 import { LINES } from './lines.js';
 import { workerClient, TimeoutError } from '../shared/engine.js';
 import { easePlan } from '../shared/ease.js';
+import { ponderer } from '../shared/ponder.js';
 import { SOW_FIG, CAPTURE_FIG, NOALL_FIG, FEED_FIG, LAP_FIG } from './figures.js';
 import { reduced } from '../shared/character.js';
 
@@ -46,6 +47,12 @@ async function think(time) {
     localE.setStart(); for (const m of moves) localE.play(m);
     return localE.think({ time: Math.min(time, 600), depth: ez.depth });
   }
+}
+// on my time (shared/ponder.js)
+const pond = ponderer('oware', think);
+function startPonder() {
+  const my = g, ply = moves.length;
+  pond.start(() => my === g && playing && moves.length === ply && state && !state.result && state.stm === human);
 }
 async function engineMove() {
   const my = g;
@@ -128,7 +135,7 @@ const storeText = () => `창고 ${state.b[12 + human]}:${state.b[13 - human]}`;
 function proceed() {
   if (!playing) return;
   if (state.result) { finish(); return; }
-  if (state.stm === human) api.yourTurn({ text: `뿌릴 칸을 골라 · ${storeText()}` });
+  if (state.stm === human) { api.yourTurn({ text: `뿌릴 칸을 골라 · ${storeText()}` }); startPonder(); }
   else engineMove();
   render();
 }
@@ -221,7 +228,7 @@ function render() {
     el.setAttribute('aria-label', `${s === human ? '내' : api.name + '의'} 창고, ${n}개`);
   }
 }
-function stop() { g++; early = null; animating = false; shown = null; hot = new Set(); taken = new Set(); if (engine) engine.restart(); }
+function stop() { g++; pond.cancel(); early = null; animating = false; shown = null; hot = new Set(); taken = new Set(); if (engine) engine.restart(); }
 
 export default {
   id: 'oware',

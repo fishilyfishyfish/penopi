@@ -6,6 +6,7 @@
 import { LINES } from './lines.js';
 import { workerClient, TimeoutError } from '../shared/engine.js';
 import { easePlan } from '../shared/ease.js';
+import { ponderer } from '../shared/ponder.js';
 import { HEX_FIG } from './figures.js';
 import { reduced } from '../shared/character.js';
 
@@ -46,6 +47,12 @@ async function think(time) {
     return localE.think({ time: Math.min(time, 600) });
   }
 }
+// on my time (shared/ponder.js)
+const pond = ponderer('yukgak', think);
+function startPonder() {
+  const my = g, ply = moves.length;
+  pond.start(() => my === g && playing && moves.length === ply && state && moves.length > 0 && !state.winner && state.stm === human);
+}
 async function engineMove() {
   const my = g;
   api.engineTurn({ color: colorOf(3 - human), text: `${api.chip(colorOf(3 - human))}${api.name} 차례` });
@@ -60,6 +67,8 @@ async function engineMove() {
     commit(opts[Math.floor(Math.random() * opts.length)], { p: 0.5 });
     return;
   }
+  await pond.settle();
+  if (my !== g) return;
   const info = await think(THINK_MS);
   if (my !== g || !info) return;
   if (Date.now() - t0 < 500) await new Promise((r) => setTimeout(r, 500));
@@ -88,6 +97,7 @@ function next() {
   if (state.winner) { finish(); return; }
   if (state.stm === human) {
     api.yourTurn({ color: colorOf(human), label: sideName(human), text: myStatus() });
+    startPonder();
     if (state.canSwap) api.say('swapOffer'); // the swap button is only there now: say so
   }
   else engineMove();
@@ -177,7 +187,7 @@ function render(anim) {
   const d = st.winner && st.chain.length ? 'M' + st.chain.map((s) => centre(s).map((v) => v.toFixed(1)).join(' ')).join(' L') : '';
   if (chainEl.getAttribute('d') !== d) chainEl.setAttribute('d', d);
 }
-function stop() { g++; if (engine) engine.restart(); }
+function stop() { g++; pond.cancel(); if (engine) engine.restart(); }
 
 export default {
   id: 'yukgak',

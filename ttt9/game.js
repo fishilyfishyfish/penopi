@@ -5,6 +5,7 @@
 import { LINES } from './lines.js';
 import { workerClient, TimeoutError } from '../shared/engine.js';
 import { easePlan } from '../shared/ease.js';
+import { ponderer } from '../shared/ponder.js';
 import { SEND_FIG, FREE_FIG } from './figures.js';
 import { wobble } from '../shared/sketch.js';
 
@@ -50,10 +51,18 @@ async function think(time) {
     return localE.think({ time: Math.min(time, 600), depth: ez.depth });
   }
 }
+// on my time (shared/ponder.js)
+const pond = ponderer('ttt9', think);
+function startPonder() {
+  const my = g, ply = moves.length;
+  pond.start(() => my === g && playing && moves.length === ply && state && !state.over && state.stm === human);
+}
 async function engineMove() {
   const my = g;
   api.engineTurn({ color: colorOf(3 - human), text: `${api.name} 차례 · ${mark(3 - human)} · ${countText()}` });
   render();
+  await pond.settle();
+  if (my !== g) return;
   const t0 = Date.now();
   const info = await think(THINK_MS);
   if (my !== g || !info) return;
@@ -108,7 +117,7 @@ const countText = () => `${mark(human)} ${state.won[human]} : ${mark(3 - human)}
 function next() {
   if (!playing) return;
   if (state.over) { finish(); return; }
-  if (state.stm === human) api.yourTurn({ color: colorOf(human), label: mark(human), text: `내 차례 · ${mark(human)} · ${countText()}` });
+  if (state.stm === human) { api.yourTurn({ color: colorOf(human), label: mark(human), text: `내 차례 · ${mark(human)} · ${countText()}` }); startPonder(); }
   else engineMove();
   render();
 }
@@ -194,7 +203,7 @@ function render() {
   }
   if (wonKey !== won) { wonSvg.innerHTML = won; wonKey = won; }
 }
-function stop() { g++; dropped = -1; if (engine) engine.restart(); }
+function stop() { g++; dropped = -1; pond.cancel(); if (engine) engine.restart(); }
 
 export default {
   id: 'ttt9',

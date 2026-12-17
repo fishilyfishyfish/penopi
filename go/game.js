@@ -6,6 +6,7 @@
 import { LINES } from './lines.js';
 import { workerClient, TimeoutError } from '../shared/engine.js';
 import { easePlan } from '../shared/ease.js';
+import { ponderer } from '../shared/ponder.js';
 import { BREATH_FIGS, KO_FIGS, SUICIDE_FIGS } from './figures.js';
 import { reduced } from '../shared/character.js';
 
@@ -43,10 +44,18 @@ async function think(time) {
     return localE.think({ time: Math.min(time, 600) });
   }
 }
+// on my time (shared/ponder.js)
+const pond = ponderer('go', think);
+function startPonder() {
+  const my = g, ply = moves.length;
+  pond.start(() => my === g && playing && moves.length === ply && state && !state.over && state.stm === human);
+}
 async function engineMove() {
   const my = g;
   api.engineTurn({ color: colorOf(3 - human), text: `${api.chip(colorOf(3 - human))}${api.name} 차례` });
   tray(); render();
+  await pond.settle();
+  if (my !== g) return;
   const t0 = Date.now();
   const info = await think(THINK_MS);
   if (my !== g || !info) return;
@@ -88,6 +97,7 @@ function proceed() {
   if (state.stm === human) {
     const passed = moves.length && moves[moves.length - 1] === PASS;
     api.yourTurn({ color: colorOf(human), label: sideName(human), text: `${api.chip(colorOf(human))}내 차례${passed ? ` · ${api.name}가 쉬었어` : ''}` });
+    startPonder();
   } else engineMove();
   render();
 }
@@ -173,7 +183,7 @@ function render(anim, gone, before) {
     setTimeout(() => el.remove(), 900);
   }
 }
-function stop() { g++; if (engine) engine.restart(); }
+function stop() { g++; pond.cancel(); if (engine) engine.restart(); }
 
 export default {
   id: 'go',

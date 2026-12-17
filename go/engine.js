@@ -331,9 +331,40 @@ function GoEngine(opts) {
     const p = s === PASS ? PASS : POINTS[s];
     if (nFirst[root] >= 0) for (let k = 0; k < nCount[root]; k++) {
       const ch = nFirst[root] + k;
-      if (nMove[ch] === p) { root = ch; if (used > MAXN * 0.8) treeReset(); return; }
+      if (nMove[ch] === p) { compact(ch); return; }
     }
     treeReset();
+  }
+  // Keep only node r's subtree, moved to the front of the store (r becomes node 0), so the next search
+  // (and thinking on the player's time) builds on it. If it would fill more than half the store, the children of
+  // the least visited nodes go (they grow again when visited). Children are made after their parent, in one block,
+  // so one forward pass marks the subtree and one more moves it down without overwriting anything still needed.
+  const mark = new Uint8Array(MAXN), remap = new Int32Array(MAXN);
+  function markFrom(r, minVis) {
+    mark.fill(0, 0, used); mark[r] = 1;
+    let n = 1;
+    for (let i = r; i < used; i++) {
+      if (!mark[i] || nFirst[i] < 0 || (i !== r && nVis[i] < minVis)) continue;
+      const f = nFirst[i];
+      for (let k = 0; k < nCount[i]; k++) mark[f + k] = 1;
+      n += nCount[i];
+    }
+    return n;
+  }
+  function compact(r) {
+    let minVis = 0;
+    while (markFrom(r, minVis) > MAXN / 2) minVis = minVis ? minVis * 2 : PRIOR_N * 2;
+    let j = 0;
+    for (let i = r; i < used; i++) {
+      if (!mark[i]) continue;
+      remap[i] = j;
+      nMove[j] = nMove[i]; nVis[j] = nVis[i]; nWin[j] = nWin[i]; rVis[j] = rVis[i]; rWin[j] = rWin[i];
+      const f = nFirst[i];
+      if (f >= 0 && mark[f]) { nFirst[j] = f; nCount[j] = nCount[i]; } else { nFirst[j] = -1; nCount[j] = 0; }
+      j++;
+    }
+    for (let i = 0; i < j; i++) if (nFirst[i] >= 0) nFirst[i] = remap[nFirst[i]];
+    used = j; root = 0;
   }
   const PRIOR_N = 10, RAVE_K = opts.raveK || 600, UCT_C = opts.uct === undefined ? 0.05 : opts.uct;
   // expand a node for the side to move on B: every legal move (not filling own true eyes) + pass, with priors
@@ -427,6 +458,7 @@ function GoEngine(opts) {
     if (nFirst[root] < 0) { copy(S, G); const last = moveList.length && moveList[moveList.length - 1] !== PASS ? POINTS[moveList[moveList.length - 1]] : -1; nVis[root] = PRIOR_N + 1; expand(root, S, last); }
     let n = 0;
     for (;;) {
+      if (used + N * N + 1 >= MAXN) compact(root); // store full: keep the well-visited part and go on growing
       simulate(); n++;
       if (maxP && n >= maxP) break;
       if ((n & 63) === 0 && deadline && Date.now() >= deadline) break;

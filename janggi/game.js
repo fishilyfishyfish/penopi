@@ -8,6 +8,7 @@ import { BOOK } from './book.js';
 import { GLYPHS } from '../shared/glyphs.js';
 import { workerClient, TimeoutError } from '../shared/engine.js';
 import { easePlan } from '../shared/ease.js';
+import { ponderer } from '../shared/ponder.js';
 import { MOVE_FIGS, BIG_FIG } from './figures.js';
 import { hopPiece, trail, wipe } from '../shared/sketch.js';
 import { reduced } from '../shared/character.js';
@@ -63,6 +64,12 @@ async function think(time) {
     return localE.think({ time: Math.min(time, 600), depth: ez.depth });
   }
 }
+// on my time (shared/ponder.js)
+const pond = ponderer('janggi', think);
+function startPonder() {
+  const my = g, ply = moves.length;
+  pond.start(() => my === g && playing && moves.length === ply && state && !inBook && !state.result && state.side === human);
+}
 async function engineMove() {
   const my = g;
   api.engineTurn({ color: colorOf(human ^ 8) });
@@ -77,6 +84,8 @@ async function engineMove() {
     return;
   }
   inBook = false;
+  await pond.settle();
+  if (my !== g) return;
   const info = await think(THINK_MS);
   if (my !== g || !info) return;
   if (Date.now() - t0 < 500) await new Promise((r) => setTimeout(r, 500 - (Date.now() - t0)));
@@ -122,7 +131,7 @@ function next() {
   tray();
   if (!playing) return;
   if (state.result) { finish(); return; }
-  if (state.side === human) api.yourTurn({ color: colorOf(human), label: sideName(human), text: myStatus() });
+  if (state.side === human) { api.yourTurn({ color: colorOf(human), label: sideName(human), text: myStatus() }); startPonder(); }
   else engineMove();
   render();
 }
@@ -272,7 +281,7 @@ function scribble(s, p) {
   setTimeout(() => el.remove(), 900);
 }
 const clearDoodles = () => { for (const e of boardEl.querySelectorAll('.trail, .ghost')) e.remove(); };
-function stop() { g++; inBook = true; firstSearch = false; if (engine) engine.restart(); }
+function stop() { g++; pond.cancel(); inBook = true; firstSearch = false; if (engine) engine.restart(); }
 
 export default {
   id: 'janggi',

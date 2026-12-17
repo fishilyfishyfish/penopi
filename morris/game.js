@@ -6,6 +6,7 @@
 import { LINES, VARIANT_LINES } from './lines.js';
 import { workerClient, TimeoutError } from '../shared/engine.js';
 import { easePlan } from '../shared/ease.js';
+import { ponderer } from '../shared/ponder.js';
 import { morrisFigs } from './figures.js';
 import { reduced } from '../shared/character.js';
 
@@ -60,10 +61,18 @@ export function makeMorris(variant) {
       return localE.think({ time: Math.min(time, 600), depth: ez.depth });
     }
   }
+  // on my time (shared/ponder.js)
+  const pond = ponderer('morris', think);
+  function startPonder() {
+    const my = g, ply = moves.length;
+    pond.start(() => my === g && playing && moves.length === ply && state && !state.result && state.stm === human);
+  }
   async function engineMove() {
     const my = g;
     api.engineTurn({ color: colorOf(3 - human), text: `${api.chip(colorOf(3 - human))}${api.name} 차례` });
     render();
+    await pond.settle();
+    if (my !== g) return;
     const t0 = Date.now();
     const info = await think(THINK_MS);
     if (my !== g || !info) return;
@@ -120,7 +129,7 @@ export function makeMorris(variant) {
   function next() {
     if (!playing) return;
     if (state.result) { finish(); return; }
-    if (state.stm === human) api.yourTurn({ text: myStatus() });
+    if (state.stm === human) { api.yourTurn({ text: myStatus() }); startPonder(); }
     else engineMove();
     render();
   }
@@ -221,7 +230,7 @@ export function makeMorris(variant) {
       setTimeout(() => el.remove(), 900);
     }
   }
-  function stop() { g++; if (engine) engine.restart(); }
+  function stop() { g++; pond.cancel(); if (engine) engine.restart(); }
 
     return {
     id: V.id,

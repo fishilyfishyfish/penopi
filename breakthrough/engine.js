@@ -119,11 +119,24 @@ function BreakthroughEngine(opts) {
     adv: [0, 2, 5, 10, 18, 32, 55, 0],
     guard: 12,         // a piece still on its home row, files b, c, f, g (the usual defenders)
     guardEdge: 4,      // ... other home-row files
-    defended: 0,       // per piece behind it diagonally, scaled by its advancement (4 lost every game to 0: off)
+    defended: -2,      // per piece behind it diagonally, scaled by its advancement
     hanging: 22,       // attacked and not defended, scaled by advancement (only the side not to move)
-    column: 3,         // a file without any own piece
-    tempo: 8,
+    column: 5,         // a file without any own piece
+    tempo: 6,
+    // a piece's value by rows from home × file (a–d, mirrored), replaces adv, guard and guardEdge; pst: 0 turns it off.
+    // Fitted 2026-12-17 to 29만 self-play positions (Texel): see CLAUDE.md
+    pst: [
+      -12, 6, 12, -4,
+      -15, -6, -1, 3,
+      -7, 2, 2, 7,
+      2, 2, 9, 14,
+      14, 19, 28, 33,
+      40, 40, 56, 64,
+      55, 55, 55, 55,
+      0, 0, 0, 0,
+    ],
   }, opts.weights || {});
+  const PST = W.pst || null; // optional: by rows advanced × file (mirrored a–d), replaces adv and guard
   function sideScore(side, toMove) {
     const opp = 3 - side, back = -fwd(side), f = fwd(side);
     let sc = 0;
@@ -132,8 +145,11 @@ function BreakthroughEngine(opts) {
       if (board[s] !== side) continue;
       const a = advance(side, s), c = colOf(s);
       files[c] = 1;
-      sc += W.piece + W.adv[a];
-      if (a === 0) sc += c === 1 || c === 2 || c === 5 || c === 6 ? W.guard : W.guardEdge;
+      if (PST) sc += W.piece + PST[a * 4 + (c < 4 ? c : 7 - c)];
+      else {
+        sc += W.piece + W.adv[a];
+        if (a === 0) sc += c === 1 || c === 2 || c === 5 || c === 6 ? W.guard : W.guardEdge;
+      }
       // defenders: own pieces diagonally behind; attackers: enemy pieces diagonally ahead
       let def = 0, att = 0;
       const bs = s + back, fs = s + f;

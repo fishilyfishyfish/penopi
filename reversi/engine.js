@@ -111,7 +111,7 @@ function ReversiEngine(opts) {
   }
 
   // ---------- evaluation (side to move) ----------
-  const W = Object.assign({ mob: 15, frontier: 8, corner: 90, xsq: 20, csq: 18, table: 1, disc: 3, parity: 12 }, opts.weights || {});
+  const W = Object.assign({ mob: 15.5, frontier: 15, corner: 56.5, xsq: 29.5, csq: 6.5, table: 1, disc: 1, parity: 4.5 }, opts.weights || {});
   const TABLE = [
     0, 0, 6, 3, 3, 6, 0, 0,
     0, 0, -1, -1, -1, -1, 0, 0,

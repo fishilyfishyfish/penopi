@@ -224,7 +224,7 @@ function DraughtsEngine(opts) {
   }
 
   // ---------- evaluation (side to move's point of view) ----------
-  const W = Object.assign({ man: 100, king: 320, adv: 3, center: 4, back: 6, tempo: 3, lone: 0, supp: 0, edge: 0, run: 40, kdiag: 0, lock: 0 }, opts.weights || {});
+  const W = Object.assign({ man: 100, king: 280, adv: 1, center: 0, back: 13, tempo: 1, lone: 0, supp: 1, edge: 4, run: 37, kdiag: -8, lock: 0 }, opts.weights || {});
   const ROW = PROMO_ROW; // row of each square
   const CENTER = new Int8Array(100);
   for (const s of DARK) { const r = Math.floor(s / 10), c = s % 10; CENTER[s] = (r >= 3 && r <= 6 && c >= 2 && c <= 7) ? 1 : 0; }

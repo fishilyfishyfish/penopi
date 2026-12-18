@@ -42,7 +42,7 @@ shared/
   shell.js             대국 화면 골격과 "언제 무슨 말을 하나". 게임 인터페이스 설명은 이 파일 맨 위.
                        게임 옵션(`options`: 규칙·매치 길이 같은 선택지)을 선후공 단추 위에 보여 주고 게임별로 기억한다
   engine.js            워커 래퍼(id 요청/응답, 시간 초과 시 워커 종료·재시작), 병렬 탐색용 워커 묶음(`workerPool`, `parallelSearch`, `sumRoots`). 아래 "병렬 워커"
-  record.js            게임별 전적(localStorage `penopi.<id>.record`), 마지막 방문
+  record.js            게임별 전적(localStorage `penopi.<id>.record`, 더할 때 저장값을 다시 읽음), 마지막 방문
   sketch.js            손그림 격자, 연필 궤적, 지우개, 말 뛰기
   glyphs.js            말 이름 글자를 SVG 선으로(tools/glyphs.py가 만듦): 폰트가 안 떠도 똑같이 보인다
   offline.js           서비스 워커 등록
@@ -156,6 +156,16 @@ tools/
   5초 안에 한 번 더 누르면 페노피 승리로 적고 `abandonLoss`. 새로고침·창 닫기·다른 페이지로 가기는 `pagehide`에서 바로 패배로 적고 다음에 그 게임을
   열 때 `abandonedLast`(pagehide가 안 불렸으면 남은 `live` 표시로 그때 적음). 내가 한 수도 안 뒀으면 아무것도 안 적는다. 연습 게임(`practice`)은 해당 없음.
   백개먼 매치는 매치가 끝날 때까지가 한 판이라, 중간에 나가면 매치 패배. 규칙 시트 전적 줄에 "(두다 말고 나가면 진 걸로 적어)".
+  2026-12-18 고친 구멍 셋(`tools/record-test.mjs`로 고치기 전에 셋 다 재현, CI의 `records`):
+  - 뒤로가기 캐시: `pagehide`로 패배를 적은 페이지가 캐시에서 되살아나면 그 판을 이어 둘 수 있었고, 끝나면 한 번 더 적혔다. 이제 shell의 `done`
+    (`'left'`)이 그 판의 기록을 막고, `pageshow`(persisted)에서 새 판으로 돌린 뒤 `abandonedLast`.
+  - 두 탭: 둘째 탭을 열면 첫 탭의 `live` 표시를 "남은 판"으로 보고 패배를 하나 더 적었다(그리고 첫 탭은 옛 숫자로 덮어씀). 이제 선후공을 고른 때부터
+    판이 끝날 때까지 `navigator.locks`의 `penopi.<id>.live` 공유 락을 쥐고, 새 탭은 그 락을 쥔 탭이 있으면 안 적는다(락이 없는 브라우저는 예전대로).
+    락은 첫 수가 아니라 시작 때 잡고 떠날 때 놓는다: 캐시에 들어간 뒤에 락이 잡히거나 그 promise가 끝나면 스크립트가 돌아서 캐시에서 빠진다(CI에서 확인).
+    `record.add`는 저장된 값을 다시 읽고 더한다(다른 탭·가져온 전적을 옛 숫자로 덮지 않게).
+  - 엔진 멈춤: 백개먼만 해당(다른 게임은 워커가 실패하면 페이지 안 탐색으로 넘어가 멈추지 않음). 백개먼 엔진 호출이 시간 제한 없이 걸려 있으면
+    판이 멈추고, 빠져나가는 길(기권, 떠나기)이 전부 패배였다. 이제 모든 호출에 시간 제한(8초, 첫 로드 30초), 실패하면 새 워커로 한 번 더,
+    그래도 안 되면 `api.broken()`: 그 판은 안 적고(`done = 'broken'`) "새 게임"이 기권을 묻지 않는다. 대사 `engineBroke`.
 - 끝: 이기면 `engineWin`(게임이 `key`로 더 구체적인 줄을 먼저 시도: 개먼, 포기 등) + 폴짝, 3.5초 뒤 `engineWin2`/`streakBroken`.
   지면 `humanWin`(첫 패배면 `humanWinFirst`) + 가라앉기, 3.5초 뒤 `humanWin2`.
 - 게임 전용 대사 수: 백개먼 65줄, 브레이크스루 33줄, 국제 드래프트 38줄, 체스 47줄, 오목 33줄, 나인 멘스 모리스 27줄(식스·트웰브는 시작 대사 6줄씩 바꾸고, 트웰브는 꽉 찬 판 무승부 2줄), 오와레 51줄, 리버시 31줄, 점과 상자 38줄, 바둑 40줄, 장기 43줄, 육각잇기 21줄, 쇼기 45줄, 얼티메이트 틱택토 32줄, 코네인 25줄, 수라카르타 28줄, 하네프타플 42줄(잡담 제외).
@@ -667,6 +677,7 @@ python3 -m http.server                         # 로컬 확인 (module worker라
 (cd backgammon/engine && cargo test --release)
 python3 tools/check-lines.py                   # pip install fonttools brotli
 node tools/smoke.mjs 20 /tmp/shots             # playwright 필요
+node tools/record-test.mjs                     # 전적 구멍 셋(뒤로가기 캐시·두 탭·백개먼 엔진 멈춤), playwright 필요
 node tools/verify-engines.mjs <backgammon 원본 pkg>
 python3 tools/assemble.py _site                # 배포본 미리 보기
 ```

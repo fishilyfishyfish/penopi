@@ -34,7 +34,27 @@ function engine() {
   if (!client) client = workerClient(new URL('./worker.js', import.meta.url));
   return client;
 }
-const call = (fn, ...args) => engine().call({ fn, args });
+// Every other call is quick. One that fails, or runs past CALL_LIMIT (the worker hung), is tried once more with a fresh
+// worker; if that fails too the engine is broken and the game can't go on (broke: dropped, not counted as anyone's loss).
+// (LOAD_LIMIT for the first call of a game: a fresh worker may still be fetching the engine on a slow connection)
+const CALL_LIMIT = 8000, LOAD_LIMIT = 30000;
+async function callFor(limit, fn, ...args) {
+  const my = g;
+  try { return await engine().call({ fn, args }, { timeout: limit }); }
+  catch (err) {
+    if (my !== g) throw err; // stopped (new game)
+    if (client && client.alive) client.restart(); // the call failed but the worker lives on: start afresh all the same
+    return await engine().call({ fn, args }, { timeout: limit });
+  }
+}
+const call = (fn, ...args) => callFor(CALL_LIMIT, fn, ...args);
+function broke(my, what, err) {
+  if (my !== g) return;
+  console.error(what, err && err.message);
+  S.phase = 'broken';
+  tray(); draw();
+  api.broken();
+}
 // match play: S.match = {length, score: [me, Penopi], post} (post: the Crawford game has been played), or null for money
 const needs = (side) => S.match.length - S.match.score[side];
 const isCrawford = () => !!S.match && !S.match.post && (needs(HUMAN) === 1 || needs(AI) === 1);
@@ -47,7 +67,9 @@ async function aiMove(dice) {
   try {
     return await engine().call({ fn: 'ai_move_json', args: [S.board, AI, dice[0], dice[1], BOT, seed32(), ctx()] }, { timeout: AI_LIMIT });
   } catch (err) {
-    if (!(err instanceof TimeoutError)) throw err;
+    if (err.message === '다시 시작') throw err; // stopped (new game)
+    // too slow (a slow phone: the worker was killed), or failed: a 2-ply move instead
+    if (!(err instanceof TimeoutError)) console.error('3-ply move failed', err.message);
     const ranked = await call('rank_moves_json', S.board, AI, dice[0], dice[1], 1, 2, ctx());
     return ranked[0];
   }
@@ -112,7 +134,7 @@ async function refresh() {
   const my = g;
   let ts;
   try { ts = await call('turn_state_json', S.turnStart, HUMAN, S.dice[0], S.dice[1], JSON.stringify(flatSteps())); }
-  catch (err) { if (my === g) console.error('turn state failed', err.message, JSON.stringify(S.turnStart), JSON.stringify(flatSteps()), S.dice); return; }
+  catch (err) { broke(my, 'turn state failed', err); return; }
   if (my !== g) return;
   S.ts = ts; S.board = ts.board;
   api.status(myStatus());
@@ -156,7 +178,8 @@ async function onDone() {
   S.verdict = null;
   if (ts.need > 0) {
     try {
-      const a = await call('analyze_move_json', S.turnStart, HUMAN, dice[0], dice[1], ts.board, 1, 2, ctx());
+      // only for what Penopi says, so not tried twice (a hung worker is killed by the timeout; the next call starts afresh)
+      const a = await engine().call({ fn: 'analyze_move_json', args: [S.turnStart, HUMAN, dice[0], dice[1], ts.board, 1, 2, ctx()] }, { timeout: CALL_LIMIT });
       if (a.loss >= BAD) S.verdict = 'blunder';
       else if (a.rank === 1 && a.top && a.top.length > 1 && a.top[0].equity - a.top[1].equity >= BAD) S.verdict = 'good';
     } catch { /* no verdict */ }
@@ -202,7 +225,7 @@ async function aiRollAndMove(dice = null) {
   tray(); draw(true);
   const t0 = Date.now();
   let m;
-  try { m = await aiMove(dice); } catch (err) { if (my === g) console.error('ai move failed', err.message, JSON.stringify(S.board), JSON.stringify(S.lastMove)); return; } // stopped (new game)
+  try { m = await aiMove(dice); } catch (err) { broke(my, 'ai move failed', err); return; }
   if (my !== g) return;
   await sleep(Math.max(0, 650 - (Date.now() - t0)));
   const before = S.board.slice();
@@ -262,8 +285,10 @@ async function onAnswer(take) {
   await aiRollAndMove();
 }
 async function checkOver() {
+  const my = g;
   let r = null;
-  try { r = await call('result_json', S.board); } catch { return false; }
+  try { r = await call('result_json', S.board); } catch (err) { broke(my, 'result failed', err); return true; }
+  if (my !== g) return true;
   if (!r) return false;
   await endGame(r.winner, r.points * S.cube.value, r.points === 3 ? 'backgammon' : r.points === 2 ? 'gammon' : 'single');
   return true;
@@ -311,7 +336,7 @@ async function nextGame() {
   if (S.match.lastCrawford) S.match.post = true;
   Object.assign(S, { phase: 'idle', dice: null, opening: null, groups: [], ts: null, swap: false, lastMove: null,
     cube: { value: 1, owner: null }, turns: 0, verdict: undefined, said: {} });
-  try { await startBoard(); } catch { return; }
+  try { await startBoard(); } catch (err) { broke(my, 'next game failed', err); return; }
   if (my !== g) return;
   if (isCrawford()) api.say('crawford');
   opening();
@@ -458,7 +483,7 @@ function stop() {
 const EASE_BOT = { 0: 'palamedes', 1: 'harin', 2: 'dalsu' };
 let easeLv = '0'; // the 봐주기 level of the game being played (a match's next games keep it)
 async function startBoard(ease = easeLv) {
-  S.board = await call('start_board');
+  S.board = await callFor(LOAD_LIMIT, 'start_board');
   const bots = await call('bots_json');
   const i = bots.findIndex((x) => x.id === (EASE_BOT[ease] || 'palamedes'));
   if (i >= 0) BOT = i;

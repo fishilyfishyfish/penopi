@@ -101,9 +101,26 @@ export function boot(game) {
   // `inPlay` from my first move until the end; the same fact in localStorage in case the page goes away unnoticed
   const liveKey = `penopi.${game.id}.live`;
   let inPlay = false, armed = 0;
+  // done: this game counts no more, 'over' (ended), 'left' (recorded as left) or 'broken' (the engine broke): nothing it
+  // does later is recorded
+  let done = '';
   // a game on 봐주기 keeps no record and can't be forfeited: Penopi didn't try, so winning or losing it means nothing
   const noRec = () => game.practice || onEase();
-  const setLive = (on) => { inPlay = on; if (!noRec()) store.set(liveKey, on ? Date.now() : 0); };
+  // From picking a side until the game ends this page also holds a lock of the same name, so another tab of the game
+  // (which sees the localStorage mark) can tell that the game is still being played here and wasn't left unnoticed.
+  // Taken when the game starts, not on my first move: a lock is granted a moment after it is asked for, and one granted
+  // after the page was put away in the back/forward cache would run script there, which drops the page from the cache.
+  // For the same reason it is let go on leaving (and taken again if the page comes back to a game still on), and
+  // nothing waits on the request's own promise (settled after leaving, that too would run script there).
+  const locks = typeof navigator !== 'undefined' && navigator.locks;
+  let unlock = null, want = false;
+  function hold(on) {
+    if (!locks || on === want) return;
+    want = on;
+    if (on) locks.request(liveKey, { mode: 'shared' }, () => (want && !unlock ? new Promise((r) => { unlock = r; }) : undefined));
+    else if (unlock) { unlock(); unlock = null; }
+  }
+  const setLive = (on) => { inPlay = on; if (!noRec()) store.set(liveKey, on ? Date.now() : 0); if (!on) hold(false); };
   function forfeit() { // record the abandoned game as Penopi's win
     if (!inPlay) return false;
     setLive(false);
@@ -159,7 +176,7 @@ export function boot(game) {
     },
     // after my move. facts: [[key, vars, chance], ...] in priority order; plies: moves played so far
     humanMoved({ facts = [], plies = 0 } = {}) {
-      if (!inPlay && started) setLive(true);
+      if (!inPlay && started && !done) setLive(true);
       const elapsed = turnStart ? Date.now() - turnStart : 99999;
       stopTimers(); turnStart = 0;
       for (const [key, vars, chance = 1] of facts) if (Math.random() < chance && sayMove(key, vars)) return;
@@ -198,6 +215,8 @@ export function boot(game) {
     // the game is over. winner: 'human' | 'penopi' | 'draw'; vars fill the lines ({n} moves etc.);
     // key: a more specific line to try first (e.g. 'engineWinGammon', or a draw's reason)
     over({ winner, vars = {}, key, text }) {
+      if (done) return; // a game already ended, recorded as left or broken can't end (again)
+      done = 'over';
       setLive(false); disarm();
       stopTimers(); turnStart = 0;
       pc.thinking(false);
@@ -221,6 +240,19 @@ export function boot(game) {
       if (follow) winTimer = setTimeout(() => { if (g === gameId) say(follow, fv); }, 3500);
       $('btn-new').hidden = false;
     },
+    // the engine stopped answering and the game can't go on: it isn't anyone's loss, so it is dropped (not recorded),
+    // and "새 게임" starts over without asking to resign
+    broken() {
+      if (done || !started) return;
+      done = 'broken';
+      setLive(false); disarm();
+      stopTimers(); turnStart = 0;
+      pc.thinking(false);
+      tray.hidden = true; tray.innerHTML = '';
+      status('엔진이 멈췄어 · 이 판은 안 적어');
+      say('engineBroke');
+      $('btn-new').hidden = false;
+    },
   };
   let peeks = 0;
   const man = (n) => (n >= 10000 ? Math.round(n / 10000) + '만' : String(n));
@@ -229,7 +261,8 @@ export function boot(game) {
   function start(i) {
     gameId++;
     gameEase = opts.ease || '0'; setEase(gameEase);
-    started = true; side = game.sides[i].id;
+    started = true; side = game.sides[i].id; done = '';
+    if (!noRec()) hold(true);
     prevP = null; flags = {};
     turnNo = 0; lastTurn = null; bound = null;
     clearTimeout(winTimer);
@@ -268,9 +301,22 @@ export function boot(game) {
     setLive(false);
     newGame();
   }
-  addEventListener('pagehide', () => { if (forfeit() && !noRec()) store.set(`penopi.${game.id}.left`, 1); }); // remembered for the next visit's first line
+  // Leaving a game in play loses it. The page may only be put away (the back/forward cache) and shown again: the game was
+  // recorded on leaving all the same, so then it starts over (playing on would let it end, and count, a second time).
+  addEventListener('pagehide', () => {
+    if (forfeit() && !noRec()) { store.set(`penopi.${game.id}.left`, 1); done = 'left'; } // remembered for the next visit's first line
+    hold(false);
+  });
+  addEventListener('pageshow', (e) => {
+    if (!e.persisted || !started) return;
+    if (done !== 'left') { if (!done && !noRec()) hold(true); return; }
+    store.set(`penopi.${game.id}.left`, 0); // said now, not on the next visit
+    newGame();
+    say('abandonedLast');
+  });
   function newGame() {
     gameId++;
+    hold(false);
     started = false; side = null; gameEase = '0'; setEase('0');
     stopTimers(); turnStart = 0; clearTimeout(winTimer);
     pc.sunk(false); pc.thinking(false);
@@ -352,13 +398,19 @@ export function boot(game) {
   // the first line knows whether we've met here, and how long ago
   const away = rec.last ? Math.floor((Date.now() - rec.last) / 86400000) : 0;
   // a game left unfinished last time (the page went away without telling): it was a loss
+  // (not if another tab of this game still holds the game's lock: that game is still being played there)
   const leftOver = !game.practice && store.get(liveKey, 0), leftKey = `penopi.${game.id}.left`, left = !game.practice && store.get(leftKey, 0);
-  if (leftOver) { store.set(liveKey, 0); record.add('penopi'); }
   if (left) store.set(leftKey, 0);
-  if (leftOver || left) say('abandonedLast');
-  else if (game.practice) say('practiceHello');
-  else if (!rec.games) say('firstVisit');
-  else if (away >= 1) say('welcomeBack', { days: away, w: rec.penopi, l: rec.human });
-  else say('pick');
+  const greet = (lost) => {
+    if (lost) { if (!inPlay) store.set(liveKey, 0); record.add('penopi'); }
+    if (started) return; // a game was picked before the other tabs answered
+    if (lost || left) say('abandonedLast');
+    else if (game.practice) say('practiceHello');
+    else if (!rec.games) say('firstVisit');
+    else if (away >= 1) say('welcomeBack', { days: away, w: rec.penopi, l: rec.human });
+    else say('pick');
+  };
+  if (leftOver && locks) locks.query().then((s) => greet(!s.held.some((l) => l.name === liveKey)), () => greet(true));
+  else greet(!!leftOver);
   return api;
 }

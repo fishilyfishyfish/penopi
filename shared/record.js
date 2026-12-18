@@ -24,6 +24,10 @@ export function loadRecord(gameId, legacy) {
     reset() { Object.assign(rec, EMPTY); rec.last = Date.now(); store.set(key, rec); },
     // result: 'human' | 'penopi' | 'draw'. Returns my win streak that Penopi just broke (0 if none).
     add(result) {
+      // start from what is stored now: another tab of the same game, or an imported record, may have changed it since
+      // this page read it (a stored record only: the legacy one is taken over by this first save)
+      const now = store.get(key, null);
+      if (now) { for (const k of Object.keys(rec)) delete rec[k]; Object.assign(rec, EMPTY, now); }
       rec.games++;
       let broke = 0;
       if (result === 'human') { rec.human++; rec.hstreak++; rec.streak = 0; }

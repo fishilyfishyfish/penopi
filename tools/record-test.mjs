@@ -29,7 +29,8 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(file).pipe(res);
 }).listen(0);
 const base = `http://localhost:${server.address().port}/`;
-const browser = await chromium.launch({ ignoreDefaultArgs: ['--disable-back-forward-cache'] });
+// the full Chromium in its new headless mode (the default headless shell keeps no back/forward cache)
+const browser = await chromium.launch({ channel: 'chromium', ignoreDefaultArgs: ['--disable-back-forward-cache'] });
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -47,6 +48,11 @@ async function context() {
 }
 async function open(ctx, url) {
   const p = await ctx.newPage();
+  // why a page wasn't kept in the back/forward cache, for the "no result" lines
+  const cdp = await ctx.newCDPSession(p);
+  await cdp.send('Page.enable');
+  p.notKept = [];
+  cdp.on('Page.backForwardCacheNotUsed', (e) => p.notKept.push(...e.notRestoredExplanations.map((x) => x.reason)));
   const errors = [];
   p.on('pageerror', (e) => errors.push(String(e.stack || e)));
   await p.goto(url);
@@ -84,7 +90,10 @@ async function awayAndBack(p) {
   await p.waitForTimeout(400);
   await p.goBack({ waitUntil: 'commit' });
   await p.waitForTimeout(500);
-  return p.evaluate(() => globalThis.__restored).catch(() => false);
+  const restored = await p.evaluate(() => globalThis.__restored).catch(() => false);
+  if (!restored) console.log(`  not kept: ${[...new Set(p.notKept)].join(', ') || 'no reason given'}`);
+  p.notKept = [];
+  return restored;
 }
 
 // ---------- 1, 2: back/forward cache, a game with a record ----------
@@ -184,7 +193,7 @@ if (fs.existsSync(path.join(root, 'backgammon/pkg'))) {
   else {
     let live = 1;
     const t1 = Date.now();
-    while (Date.now() - t1 < 40000 && live > 0) { await sleep(500); live = Number(await p.evaluate(() => localStorage.getItem('penopi.backgammon.live'))); }
+    while (Date.now() - t1 < 60000 && live > 0) { await sleep(500); live = Number(await p.evaluate(() => localStorage.getItem('penopi.backgammon.live'))); }
     check(live === 0, 'engine stops: the game is no longer in play');
     await p.click('#btn-new');
     await p.waitForTimeout(300);

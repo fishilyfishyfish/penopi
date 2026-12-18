@@ -1,36 +1,45 @@
 // Offline support for the whole site (registered by every page via shared/offline.js).
-// Network first, so an online visit always gets the newest files and refreshes the kept copy; the kept
-// copy is used only when the network is unreachable. Every file served is kept as it goes by. On the
-// deployed site, precache.json (written by the Pages workflow) lists every file, so installing this
-// worker fetches them all at once and even a game never opened works offline.
+// Network first, so an online visit always gets the newest files; the kept copy is used only when the network is
+// unreachable.
+//
+// Deployed site: tools/assemble.py puts `self.SITE = '<hash of every deployed file>';` on this file's first line, so
+// any deploy that changes a file changes this file's bytes, and only then does the browser install this worker again.
+// Installing fetches every file in precache.json into a new cache for that deploy; if any of them fails (a dropped
+// connection), the install fails and the browser tries again on a later visit, while the old worker keeps serving its
+// own complete copy. Once installed, older deploys' caches are deleted (a game taken off the site must not live on in
+// someone's offline copy). Files served online are not written into the kept copy, so it is always exactly one deploy,
+// never new shared code mixed with an old game.
+//
+// Not deployed (no self.SITE, e.g. python3 -m http.server): every file served is kept as it goes by.
 'use strict';
-const CACHE = 'penopi';
+const SITE = self.SITE || '';
+const PREFIX = 'penopi';
+const CACHE = SITE ? `${PREFIX}-${SITE}` : PREFIX;
 const SHELL = ['./', 'manifest.webmanifest', 'shared/paper.css', 'shared/fonts/Gaegu-Regular.woff2', 'shared/fonts/Gaegu-Bold.woff2'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
     const c = await caches.open(CACHE);
-    await c.addAll(SHELL).catch(() => {});
-    try {
-      const list = await (await fetch('precache.json', { cache: 'no-store' })).json();
-      await c.addAll(list);
-    } catch { /* not deployed (no list): files are kept as they are used */ }
+    if (SITE) {
+      // a failed fetch, a bad answer or one file that won't come throws here, and the install fails
+      const res = await fetch('precache.json', { cache: 'no-store' });
+      if (!res.ok) throw new Error(`precache.json: ${res.status}`);
+      const list = await res.json();
+      // no-cache: GitHub Pages lets the browser keep files 10 minutes, and a fresh deploy must not get old ones.
+      // addAll keeps nothing unless every file came.
+      await c.addAll(list.map((u) => new Request(u, { cache: 'no-cache' })));
+    } else {
+      await c.addAll(SHELL).catch(() => {});
+    }
     await self.skipWaiting();
   })());
 });
-// On activation, drop kept files that the deployed site no longer has (a game taken off the site must not
-// live on in someone's offline copy). Without precache.json (not deployed) nothing is dropped.
+// The new deploy's copy is complete: drop every other copy of this site (the one an older worker kept included).
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
-    try {
-      const list = await (await fetch('precache.json', { cache: 'no-store' })).json();
-      const keep = new Set(SHELL.concat(list).map((u) => new URL(u, self.registration.scope).href));
-      const c = await caches.open(CACHE);
-      for (const req of await c.keys()) {
-        const u = new URL(req.url); u.search = '';
-        if (!keep.has(u.href)) await c.delete(req);
-      }
-    } catch { /* offline or not deployed: keep everything */ }
+    if (SITE) {
+      for (const k of await caches.keys()) if ((k === PREFIX || k.startsWith(PREFIX + '-')) && k !== CACHE) await caches.delete(k);
+    }
     await self.clients.claim();
   })());
 });
@@ -41,10 +50,15 @@ self.addEventListener('fetch', (e) => {
   // always ask the server (cheap: unchanged files come back as 304), so the browser's own cache of up to
   // 10 minutes (GitHub Pages sends max-age=600) can't show an old version, e.g. a game just taken off the site
   const fresh = req.mode === 'navigate' ? new Request(req.url, { cache: 'no-cache' }) : new Request(req, { cache: 'no-cache' });
-  e.respondWith(
-    fetch(fresh).then((res) => {
-      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
+  e.respondWith((async () => {
+    try {
+      const res = await fetch(fresh);
+      if (res.ok && !SITE) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
       return res;
-    }).catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || (req.mode === 'navigate' ? caches.match(new URL('./', req.url)) : Response.error()))),
-  );
+    } catch {
+      const c = await caches.open(CACHE);
+      const hit = (await c.match(req, { ignoreSearch: true })) || (req.mode === 'navigate' ? await c.match(new URL('./', req.url)) : undefined);
+      return hit || Response.error();
+    }
+  })());
 });

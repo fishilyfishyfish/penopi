@@ -97,6 +97,8 @@ jobs:
           python3 tools/check-lines.py
       # Each engine's test: rules vs a naive implementation, published perft values where they exist, hand-made positions,
       # forced wins, strength vs random/greedy. Four at a time (the runner has four cores); a failing one prints its log.
+      - name: Offline worker
+        run: node tools/test-sw.mjs
       - name: Test engines (JS)
         run: |
           mkdir -p /tmp/tl && rm -f /tmp/tl/failed

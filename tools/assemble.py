@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Assembles the site to publish: everything except engine sources, tools and repo files, into a folder
-(default _site), then writes precache.json there (the list sw.js keeps for offline use).
+(default _site), then writes precache.json there (the list sw.js keeps for offline use) and puts a hash of every
+deployed file (path and content) on sw.js's first line, so a deploy that changes any file reinstalls the offline copy
+and one that changes none (only CLAUDE.md, tests, tools) doesn't.
 Run after tools/build-wasm.sh."""
+import hashlib
 import json
 import pathlib
 import shutil
@@ -28,5 +31,10 @@ for f in files:
     if f.endswith("index.html"):  # a page is opened by its folder's address
         urls.append(f[: -len("index.html")] or "./")
 (site / "precache.json").write_text(json.dumps(urls, ensure_ascii=False))
+h = hashlib.sha256()
+for f in files:
+    h.update(f.encode() + b"\0" + (site / f).read_bytes() + b"\0")
+sw = site / "sw.js"
+sw.write_text(f"self.SITE = '{h.hexdigest()[:16]}';\n" + sw.read_text())
 size = sum(p.stat().st_size for p in site.rglob("*") if p.is_file())
-print(f"{site}: {len(files)} files, {size / 1e6:.1f} MB; precache.json {len(urls)} entries")
+print(f"{site}: {len(files)} files, {size / 1e6:.1f} MB; precache.json {len(urls)} entries; site {h.hexdigest()[:16]}")

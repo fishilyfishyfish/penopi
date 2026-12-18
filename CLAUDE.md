@@ -25,7 +25,7 @@
 ## 구조
 
 ```
-index.html, lobby.js   로비: games.js의 카드 목록 + 페노피(사회자), 게임별 전적
+index.html, lobby.js   로비: games.js의 카드 목록 + 페노피(사회자), 게임별 전적, 전적 내보내기·가져오기
 games.js               게임 목록. 게임 하나 = 한 줄
 sw.js                  오프라인(네트워크 우선). 배포본: 배포마다 precache.json 전부를 그 배포 전용 캐시에 받고(하나라도 실패하면 설치 실패 → 다음 방문에 다시), 온라인으로 받은 파일은 보관본에 안 섞음. 로컬: 받은 파일 보관. 아래 "오프라인"
 manifest.webmanifest, icons/   홈 화면 앱 (아이콘은 LOA_turk 것 그대로)
@@ -42,7 +42,8 @@ shared/
   shell.js             대국 화면 골격과 "언제 무슨 말을 하나". 게임 인터페이스 설명은 이 파일 맨 위.
                        게임 옵션(`options`: 규칙·매치 길이 같은 선택지)을 선후공 단추 위에 보여 주고 게임별로 기억한다
   engine.js            워커 래퍼(id 요청/응답, 시간 초과 시 워커 종료·재시작), 병렬 탐색용 워커 묶음(`workerPool`, `parallelSearch`, `sumRoots`). 아래 "병렬 워커"
-  record.js            게임별 전적(localStorage `penopi.<id>.record`, 더할 때 저장값을 다시 읽음), 마지막 방문
+  record.js            게임별 전적(localStorage `penopi.<id>.record`, 더할 때 저장값을 다시 읽음), 마지막 방문, 저장소 유지 요청(`keepRecords`)
+  backup.js            전적 파일 만들기·읽기·쓰기(로비의 내보내기·가져오기)
   sketch.js            손그림 격자, 연필 궤적, 지우개, 말 뛰기
   glyphs.js            말 이름 글자를 SVG 선으로(tools/glyphs.py가 만듦): 폰트가 안 떠도 똑같이 보인다
   offline.js           서비스 워커 등록
@@ -649,6 +650,18 @@ tools/
   옛 워커가 옛 사본 그대로 돌고, 다음 방문에 다시 시도한다. 활성화 때 다른 `penopi`/`penopi-*` 캐시를 지운다. 온라인 응답은 보관본에 안 쓴다 → 보관본은 언제나 배포 하나 묶음.
 - 비용: 파일이 바뀐 배포 뒤 기기마다 한 번 전부(약 2MB) 다시 받는다.
 
+
+## 전적 지키기 (2026-12-18, 사용자 요청: 아레나에서 나온 버그 묶음)
+
+- 전적은 localStorage에만 있어서 브라우저가 공간이 모자라면 지울 수 있다. 판이 끝날 때(shell `over`)와 전적을 가져온 뒤
+  `navigator.storage.persist()`를 부탁한다(`record.js`의 `keepRecords`, 허락받을 때까지 일주일에 한 번까지, `penopi.keepAsked`).
+  Chrome은 알아서 정하고(홈 화면에 둔 사이트면 대개 허락), Firefox는 사람에게 묻는다. 페이지를 떠날 때는 안 부른다:
+  답이 뒤로가기 캐시에 들어간 뒤에 오면 스크립트가 돌아서 페이지가 캐시에서 빠진다(CI에서 확인, 원인 `IgnoreEventAndEvict`).
+- 로비 맨 아래 "전적 내보내기"/"전적 가져오기"(`shared/backup.js`). 파일은 `{format: 'penopi-records', version: 1, saved, records: {게임 id: 전적}}`,
+  연습 게임은 안 들어간다. 가져오기는 게임마다 덮어쓰기: 파일에 있는 게임만 바꾸고, 바뀌기 전·후를 게임마다 보여 준 뒤 "덮어쓰기"를 눌러야 쓴다.
+  게임 옵션·진행 중 표시(`live`, `left`)·방문 기록은 안 건드린다. 숫자가 이상한 항목(음수, 정수 아님)과 이 사이트에 없는 게임은 건너뛴다.
+  다른 탭에 열린 게임 페이지가 옛 숫자로 덮어쓰지 않는 건 `record.add`가 저장값을 다시 읽어서다(`tools/record-test.mjs` 7번).
+  대사 `backupSaved`, `backupNothing`, `backupBad`, `backupLoaded`(로비).
 ## 디자인 결정
 
 - 페르치(`.perch`)·말풍선·버튼·규칙 시트 CSS는 LOA_turk index.html 그대로 `shared/paper.css`로 옮겼다. 판 CSS는 게임별 `game.css`.
@@ -683,7 +696,7 @@ python3 -m http.server                         # 로컬 확인 (module worker라
 (cd backgammon/engine && cargo test --release)
 python3 tools/check-lines.py                   # pip install fonttools brotli
 node tools/smoke.mjs 20 /tmp/shots             # playwright 필요
-node tools/record-test.mjs                     # 전적 구멍 셋(뒤로가기 캐시·두 탭·백개먼 엔진 멈춤), playwright 필요
+node tools/record-test.mjs                     # 전적 구멍 셋(뒤로가기 캐시·두 탭·백개먼 엔진 멈춤) + 전적 내보내기·가져오기, playwright 필요
 node tools/verify-engines.mjs <backgammon 원본 pkg>
 python3 tools/assemble.py _site                # 배포본 미리 보기
 ```

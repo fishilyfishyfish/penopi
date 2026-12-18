@@ -40,6 +40,18 @@ export function loadRecord(gameId, legacy) {
   };
 }
 
+// Asks the browser to keep this site's storage (the records) when space runs low instead of clearing it with the cache:
+// called when a game ends (shell.js) and after importing records (the lobby), at most once a week until the browser says
+// yes. Chrome decides by itself (often yes for a site added to the home screen); Firefox asks the person, so it is asked
+// only then, not on opening a page. Not on leaving a page: the answer would come after the page was put away in the
+// back/forward cache and run script there, which drops the page from the cache.
+export function keepRecords() {
+  const s = typeof navigator !== 'undefined' && navigator.storage;
+  if (!s || !s.persist || Date.now() - store.get('penopi.keepAsked', 0) < 7 * 86400000) return;
+  store.set('penopi.keepAsked', Date.now());
+  s.persisted().then((yes) => yes || s.persist()).catch(() => {});
+}
+
 // Days since the last visit to any page of the site (0 on the first visit), and mark this one.
 export function visit() {
   const last = store.get('penopi.lastVisit', 0);

@@ -38,6 +38,8 @@
 .kind[aria-pressed="true"] .n { color: var(--sheet); }
 .kind:focus-visible { outline: 2.6px dashed var(--pen); outline-offset: 3px; }
 .tally { min-height: 1.2em; }
+.backup { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+#import .foot { width: auto; display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 </style>
 </head>
 <body>
@@ -48,7 +50,16 @@
   <nav class="shelf" id="shelf" aria-label="게임 목록"></nav>
   <p class="foot tally" id="tally"></p>
   <p class="foot">한 번 열어 둔 게임은 인터넷이 없어도 열려요.</p>
+  <p class="foot backup"><button type="button" class="btn quiet small" id="btn-export">전적 내보내기</button><button type="button" class="btn quiet small" id="btn-import">전적 가져오기</button>
+    <input type="file" id="file-import" accept="application/json,.json" hidden></p>
 </main>
+<dialog class="sheet" id="import" aria-labelledby="import-title">
+  <h2 id="import-title" tabindex="-1">전적 가져오기</h2>
+  <p class="snark">이 파일 전적으로 덮어쓸까?</p>
+  <ol id="import-list"></ol>
+  <p class="note" id="import-note"></p>
+  <form method="dialog" class="foot"><button class="btn quiet small" value="no">그만두기</button><button class="btn small" value="yes">덮어쓰기</button></form>
+</dialog>
 <script type="module" src="lobby.js"></script>
 </body>
 </html>

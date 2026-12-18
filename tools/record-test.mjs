@@ -6,6 +6,8 @@
 //     writes its old numbers over the other's
 //  5. a game left unnoticed (no other tab has it): counted as a loss on the next visit, as before
 //  6. backgammon, the engine stops answering mid-game: the game isn't counted, and "새 게임" doesn't ask to resign
+//  7. the lobby's 전적 내보내기 / 가져오기: the file has the records; bringing one back overwrites only its games, after
+//     asking, and a game page open in another tab adds to the imported record rather than writing its old one back
 // Chromium is started with its back/forward cache on (Playwright turns it off by default). A check that needs the
 // cache says "no result" if the page wasn't really restored from it, rather than passing.
 //   node tools/record-test.mjs          (case 6 needs backgammon/pkg: tools/build-wasm.sh)
@@ -211,6 +213,49 @@ if (fs.existsSync(path.join(root, 'backgammon/pkg'))) {
   check(!errors.length, `engine stops: no page errors ${errors.join(' | ')}`);
   await ctx.close();
 } else console.log('skip: engine stops (backgammon/pkg not built)');
+
+// ---------- 7: records out and back in ----------
+{
+  const ctx = await context();
+  const { p: lobby, errors } = await open(ctx, base);
+  await lobby.evaluate(() => {
+    localStorage.setItem('penopi.reversi.record', JSON.stringify({ games: 3, penopi: 2, human: 1, draws: 0, streak: 1, hstreak: 0 }));
+    localStorage.setItem('penopi.oware.record', JSON.stringify({ games: 7, penopi: 7, human: 0, draws: 0, streak: 7, hstreak: 0 }));
+  });
+  await lobby.reload(); await lobby.waitForTimeout(400);
+  const [dl] = await Promise.all([lobby.waitForEvent('download'), lobby.click('#btn-export')]);
+  const file = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
+  check(file.records && file.records.reversi && file.records.reversi.games === 3 && file.records.oware.games === 7 && !file.records.chess,
+    'records out: the file has every game\'s record (and no practice game)');
+  // a game page open in another tab, in the middle of a game, read breakthrough's record before the import
+  const game = await open(ctx, base + 'breakthrough/');
+  await game.p.click('[data-side="0"]');
+  await move(game.p); await myTurn(game.p);
+  const back = { format: 'penopi-records', version: 1, records: { breakthrough: { games: 5, penopi: 1, human: 4, draws: 0, streak: 0, hstreak: 2 }, reversi: file.records.reversi } };
+  back.records.reversi = { ...back.records.reversi, games: 10, penopi: 5, human: 5 };
+  await lobby.bringToFront();
+  await lobby.setInputFiles('#file-import', { name: 'records.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(back)) });
+  await lobby.waitForTimeout(300);
+  check(await lobby.evaluate(() => document.getElementById('import').open), 'records in: asks before overwriting');
+  check((await lobby.locator('#import-list li').count()) === 2, 'records in: lists the two games in the file');
+  await lobby.click('#import button[value="no"]');
+  check((await games(lobby, 'reversi')) === 3, 'records in: 그만두기 changes nothing');
+  await lobby.setInputFiles('#file-import', { name: 'records.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(back)) });
+  await lobby.waitForTimeout(300);
+  await lobby.click('#import button[value="yes"]');
+  await lobby.waitForTimeout(300);
+  check((await games(lobby, 'reversi')) === 10 && (await games(lobby, 'breakthrough')) === 5, 'records in: the games in the file are overwritten');
+  check((await games(lobby, 'oware')) === 7, 'records in: a game not in the file stays as it was');
+  check((await lobby.textContent('#tally')).includes('22판'), `records in: the lobby's total shows the new records ("${await lobby.textContent('#tally')}")`);
+  await game.p.goto(base); await game.p.waitForTimeout(300); // the open game page leaves its game: one more loss on top of the imported 5
+  const n = await games(lobby, 'breakthrough');
+  check(n === 6, `records in: the game page open before adds to the imported record (${n})`);
+  await lobby.setInputFiles('#file-import', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"nope": 1}') });
+  await lobby.waitForTimeout(300);
+  check(!(await lobby.evaluate(() => document.getElementById('import').open)), 'records in: a file that isn\'t a records file is refused');
+  check(!errors.length && !game.errors.length, `records: no page errors ${errors.concat(game.errors).join(' | ')}`);
+  await ctx.close();
+}
 
 await browser.close();
 server.close();

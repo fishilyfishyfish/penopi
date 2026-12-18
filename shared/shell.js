@@ -25,7 +25,7 @@
 import { NAME, perchHtml, animate } from './character.js';
 import { COMMON, CHAT } from './lines.js';
 import { mergeLines, createTalk } from './talk.js';
-import { loadRecord, visit, store } from './record.js';
+import { loadRecord, visit, store, keepRecords } from './record.js';
 import { offline } from './offline.js';
 import './font.js'; // applies the owner's-font easter egg if it is on
 import { EASE_OPTION, EASE_LINES, setEase } from './ease.js';
@@ -221,6 +221,7 @@ export function boot(game) {
       stopTimers(); turnStart = 0;
       pc.thinking(false);
       const broke = onEase() ? 0 : record.add(winner);
+      if (!noRec()) keepRecords();
       if (text) status(text);
       else status(winner === 'draw' ? '무승부' : winner === 'human' ? '내가 이겼다' : `${NAME}가 이겼다`);
       let follow, fv = vars;

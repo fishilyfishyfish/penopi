@@ -3,7 +3,7 @@ import { GAMES } from './games.js';
 import { NAME, perchHtml, animate } from './shared/character.js';
 import { COMMON, LOBBY } from './shared/lines.js';
 import { createTalk } from './shared/talk.js';
-import { loadRecord, visit, store } from './shared/record.js';
+import { loadRecord, visit, store, keepRecords } from './shared/record.js';
 import { offline } from './shared/offline.js';
 import { toggleMine } from './shared/font.js';
 import { exportRecords, readRecords, writeRecords } from './shared/backup.js';
@@ -95,6 +95,7 @@ fileIn.addEventListener('change', async () => {
 sheet.addEventListener('close', () => {
   if (sheet.returnValue === 'yes' && pending) {
     writeRecords(pending);
+    keepRecords();
     count(); render(); showTally();
     talk.say('backupLoaded', { n: pending.length });
   }

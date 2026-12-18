@@ -144,9 +144,32 @@ jobs:
           npx playwright install --with-deps chromium
           node tools/smoke.mjs 6
 
+  # how a game's record survives the page going away and coming back, two tabs, a stuck engine (tools/record-test.mjs)
+  records:
+    needs: wasm
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: wasm-pkg
+          path: backgammon/pkg
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-1.56.1
+      - name: Records
+        run: |
+          npm install --no-save --no-package-lock playwright@1.56.1
+          npx playwright install --with-deps chromium
+          node tools/record-test.mjs
+
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: [wasm, rust-tests, js-tests, smoke]
+    needs: [wasm, rust-tests, js-tests, smoke, records]
     runs-on: ubuntu-latest
     permissions:
       pages: write

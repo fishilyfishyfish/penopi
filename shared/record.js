@@ -35,9 +35,20 @@ export function loadRecord(gameId, legacy) {
       else { rec.draws++; rec.streak = rec.hstreak = 0; }
       rec.last = Date.now();
       store.set(key, rec);
+      keep();
       return broke;
     },
   };
+}
+
+// Asks the browser to keep this site's storage (the records) when space runs low instead of clearing it with the cache:
+// on a saved result, at most once a week until it says yes. Chrome decides by itself (often yes for a site added to the
+// home screen); Firefox asks the person, so it is asked only after a game, not on opening a page.
+function keep() {
+  const s = typeof navigator !== 'undefined' && navigator.storage;
+  if (!s || !s.persist || Date.now() - store.get('penopi.keepAsked', 0) < 7 * 86400000) return;
+  store.set('penopi.keepAsked', Date.now());
+  s.persisted().then((yes) => yes || s.persist()).catch(() => {});
 }
 
 // Days since the last visit to any page of the site (0 on the first visit), and mark this one.

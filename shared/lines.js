@@ -370,6 +370,10 @@ export const COMMON = {
 
 // The lobby (index.html): Penopi hosting the shelf of games. Poking and dozing use the lists above.
 export const LOBBY = {
+  backupSaved: ["전적 파일 받았어. 잘 둬. 거기 다 적혀 있어.", "내보냈어. 내가 이긴 것도 다 들어 있어."],
+  backupNothing: ["아직 적힌 전적이 없어. 한 판이라도 두고 와.", "내보낼 게 없어. 일단 한 판 하자."],
+  backupBad: ["이건 전적 파일이 아닌데.", "못 읽겠어. 내가 내보낸 파일 맞아?"],
+  backupLoaded: ["게임 {n}개 전적 가져왔어.", "{n}개 덮어썼어. 숫자 바뀐 거 봐."],
   lobbyFirst: [
     "어서 와. 나는 페노피. 여기 있는 게임은 거의 다 내가 이겨. 체스는... 연습 중이고.",
     "처음이지? 아무거나 골라. 체스만 빼면 어차피 다 내가 이기니까.",

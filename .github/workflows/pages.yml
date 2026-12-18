@@ -99,6 +99,8 @@ jobs:
       # forced wins, strength vs random/greedy. Four at a time (the runner has four cores); a failing one prints its log.
       - name: Offline worker
         run: node tools/test-sw.mjs
+      - name: Thinking on my time
+        run: node tools/test-ponder.mjs
       - name: Test engines (JS)
         run: |
           mkdir -p /tmp/tl && rm -f /tmp/tl/failed

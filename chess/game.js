@@ -7,12 +7,13 @@ import { LINES } from './lines.js';
 import { BOOK, parseLine } from './book.js';
 import { workerClient, TimeoutError } from '../shared/engine.js';
 import { easePlan } from '../shared/ease.js';
+import { ponderer } from '../shared/ponder.js';
 import { SHAPES } from './pieces.js';
 import { MOVE_FIGS, CASTLE_FIGS, EP_FIG, CHECK_FIGS, STALE_FIG } from './figures.js';
 import { gridSvg, hopPiece, trail, wipe } from '../shared/sketch.js';
 import { reduced } from '../shared/character.js';
 
-const THINK_MS = 2500, PONDER_MS = 700, HARD_LIMIT = THINK_MS + 4000;
+const THINK_MS = 2500, HARD_LIMIT = THINK_MS + 4000;
 const R = globalThis.ChessEngine({ ttBits: 8 });
 const { MATE, MATE_BOUND, mFrom, mTo, mPromo, mFlags } = R;
 const NAMES = ['', '폰', '나이트', '비숍', '룩', '퀸', '킹'];
@@ -21,7 +22,7 @@ const sideName = (c) => (c === 0 ? '백' : '흑');
 
 let api, boardEl, sqEls = [];
 let human = 0, moves = [], state = null, sel = -1, promo = null, playing = false, g = 0;
-let engine = null, localE = null, ponder = null, inBook = true, firstSearch = false;
+let engine = null, localE = null, inBook = true, firstSearch = false;
 
 function replay() {
   R.setStart();
@@ -84,14 +85,11 @@ function bookMove() {
   if (!options.length) { inBook = false; return 0; }
   return options[Math.floor(Math.random() * options.length)];
 }
-// on my time: short searches of my position, one after another, until I move
+// on my time (shared/ponder.js)
+const pond = ponderer('chess', think, 700);
 function startPonder() {
   const my = g, ply = moves.length;
-  ponder = (async () => {
-    while (my === g && playing && moves.length === ply && !state.result && state.side === human) {
-      if (!(await think(PONDER_MS))) break;
-    }
-  })();
+  pond.start(() => my === g && playing && moves.length === ply && !state.result && state.side === human);
 }
 async function engineMove() {
   const my = g;
@@ -107,7 +105,7 @@ async function engineMove() {
     commit(bm, { score: 0, nodes: 0, book: true });
     return;
   }
-  if (ponder) await ponder;
+  await pond.settle();
   if (my !== g) return;
   const info = await think(THINK_MS);
   if (my !== g || !info) return;
@@ -307,7 +305,7 @@ function scribble(s, p) {
   setTimeout(() => el.remove(), 900);
 }
 const clearDoodles = () => { for (const e of boardEl.querySelectorAll('.trail, .ghost')) e.remove(); };
-function stop() { g++; ponder = null; inBook = true; firstSearch = false; if (engine) engine.restart(); }
+function stop() { g++; pond.cancel(); inBook = true; firstSearch = false; if (engine) engine.restart(); }
 
 export default {
   id: 'chess',

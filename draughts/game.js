@@ -6,11 +6,12 @@
 import { LINES } from './lines.js';
 import { workerClient, TimeoutError } from '../shared/engine.js';
 import { easePlan } from '../shared/ease.js';
+import { ponderer } from '../shared/ponder.js';
 import { MOVE_FIGS, KING_FIGS, RULE_FIGS } from './figures.js';
 import { gridSvg, hopPiece, trail, wipe } from '../shared/sketch.js';
 import { reduced } from '../shared/character.js';
 
-const THINK_MS = 2500, PONDER_MS = 500, HARD_LIMIT = THINK_MS + 4000;
+const THINK_MS = 2500, HARD_LIMIT = THINK_MS + 4000;
 const R = globalThis.DraughtsEngine({ ttBits: 8 });
 const WIN = R.WIN, MATE = R.MATE_BOUND, NUM = R.NUM;
 const sideName = (p) => (p === 1 ? '백' : '흑');
@@ -20,7 +21,7 @@ const plain = (m) => ({ from: m.from, to: m.to, caps: m.caps.slice() }); // what
 
 let api, boardEl, sqEls = [];
 let human = 1, moves = [], state = null, sel = -1, via = [], playing = false, g = 0, askRoute = false;
-let engine = null, localE = null, ponder = null;
+let engine = null, localE = null;
 
 function replay() {
   R.setStart();
@@ -48,24 +49,18 @@ async function think(time) {
     return localE.think({ time: Math.min(time, 600), depth: ez.depth });
   }
 }
-// on my time: short searches of the position I'm to move in, one after another, until I move. The worker keeps its
-// transposition table between searches, so what it learns about my likely replies is there when it's its turn.
-// Not when easing (봐주기): then it is meant to think less.
+// on my time (shared/ponder.js)
+const pond = ponderer('draughts', think);
 function startPonder() {
-  if (easePlan('draughts', 1e6).time !== 1e6) return;
   const my = g, ply = moves.length;
-  ponder = (async () => {
-    while (my === g && playing && moves.length === ply && state && !state.result && state.stm === human) {
-      if (!(await think(PONDER_MS))) break;
-    }
-  })();
+  pond.start(() => my === g && playing && moves.length === ply && state && !state.result && state.stm === human);
 }
 async function engineMove() {
   const my = g;
   api.engineTurn({ color: colorOf(3 - human) });
   render();
   const t0 = Date.now();
-  if (ponder) { await ponder; ponder = null; }
+  await pond.settle();
   if (my !== g) return;
   const info = await think(THINK_MS);
   if (my !== g || !info) return;
@@ -250,7 +245,7 @@ function scribble(s, v) {
   setTimeout(() => el.remove(), 900);
 }
 const clearDoodles = () => { for (const e of boardEl.querySelectorAll('.trail, .ghost')) e.remove(); };
-function stop() { g++; ponder = null; if (engine) engine.restart(); }
+function stop() { g++; pond.cancel(); if (engine) engine.restart(); }
 
 export default {
   id: 'draughts',

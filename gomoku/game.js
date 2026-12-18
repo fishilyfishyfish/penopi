@@ -6,10 +6,11 @@
 import { LINES } from './lines.js';
 import { workerClient, TimeoutError } from '../shared/engine.js';
 import { easePlan } from '../shared/ease.js';
+import { ponderer } from '../shared/ponder.js';
 import { FIVE_FIG, DOUBLE_THREE_FIG, RENJU_FIG } from './figures.js';
 import { reduced } from '../shared/character.js';
 
-const N = 15, THINK_MS = 2500, PONDER_MS = 500, HARD_LIMIT = THINK_MS + 4000;
+const N = 15, THINK_MS = 2500, HARD_LIMIT = THINK_MS + 4000;
 const R = globalThis.GomokuEngine({ ttBits: 8 });
 const WIN = R.WIN, WIN_BOUND = R.WIN_BOUND;
 const RULE_NAMES = { free: '자유', ban33: '흑 쌍삼 금지', renju: '렌주' };
@@ -18,7 +19,7 @@ const sideName = (p) => (p === 1 ? '흑' : '백');
 
 let api, boardEl, svgEl, ptEls = [];
 let human = 1, rule = 'ban33', moves = [], state = null, pending = -1, playing = false, g = 0;
-let engine = null, localE = null, ponder = null;
+let engine = null, localE = null;
 
 function replay() {
   R.setRule(rule); R.setStart();
@@ -47,24 +48,18 @@ async function think(time) {
     return localE.think({ time: Math.min(time, 600), depth: ez.depth });
   }
 }
-// on my time: short searches of the position I'm to move in, one after another, until I move. The worker keeps its
-// transposition table between searches, so what it learns about my likely replies is there when it's its turn.
-// Not when easing (봐주기): then it is meant to think less.
+// on my time (shared/ponder.js)
+const pond = ponderer('gomoku', think);
 function startPonder() {
-  if (easePlan('gomoku', 1e6).time !== 1e6) return;
   const my = g, ply = moves.length;
-  ponder = (async () => {
-    while (my === g && playing && moves.length === ply && state && !state.result && state.stm === human) {
-      if (!(await think(PONDER_MS))) break;
-    }
-  })();
+  pond.start(() => my === g && playing && moves.length === ply && state && !state.result && state.stm === human);
 }
 async function engineMove() {
   const my = g;
   api.engineTurn({ color: colorOf(3 - human) });
   render();
   const t0 = Date.now();
-  if (ponder) { await ponder; ponder = null; }
+  await pond.settle();
   if (my !== g) return;
   const info = await think(THINK_MS);
   if (my !== g || !info) return;
@@ -182,7 +177,7 @@ function render(anim) {
     win.innerHTML = `<path d="M${a[0]} ${a[1]} L${b[0]} ${b[1]}" pathLength="1" fill="none" stroke="#d8452f" stroke-width="5" stroke-linecap="round" vector-effect="non-scaling-stroke" class="winline"/>`;
   } else win.innerHTML = '';
 }
-function stop() { g++; ponder = null; if (engine) engine.restart(); }
+function stop() { g++; pond.cancel(); if (engine) engine.restart(); }
 
 export default {
   id: 'gomoku',

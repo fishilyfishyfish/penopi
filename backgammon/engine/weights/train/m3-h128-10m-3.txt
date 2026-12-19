@@ -1,0 +1,1 @@
+nn:weights/train/h128-10m.bin@3 vs nn@3: 1000 games (500 mirror pairs), nn:weights/train/h128-10m.bin@3 wins 51.9%, ppg +0.053 ± 0.036 (1σ), gammons 137/124, 5185.1s

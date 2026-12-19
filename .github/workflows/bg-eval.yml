@@ -1,0 +1,43 @@
+# Backgammon: 3-ply mirror matches, retrained nets vs the current one (experiment, bg-train branch only).
+name: Backgammon 3-ply check
+
+on:
+  push:
+    branches: [bg-train]
+    paths: ['.github/workflows/bg-eval.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  match:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        net: [h128-10m, h256-8m]
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust
+        run: cd backgammon && (rustup show active-toolchain || rustup toolchain install)
+      - name: Match
+        run: |
+          cd backgammon/engine
+          cargo build --release --example match
+          ./target/release/examples/match nn:weights/train/${{ matrix.net }}.bin@3 nn@3 500 ${{ matrix.part }}01 | tee /tmp/m3-${{ matrix.net }}-${{ matrix.part }}.txt
+      - name: Save
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            git fetch -q origin bg-train && git reset -q --hard FETCH_HEAD
+            mkdir -p backgammon/engine/weights/train
+            cp /tmp/m3-${{ matrix.net }}-${{ matrix.part }}.txt backgammon/engine/weights/train/
+            git add backgammon/engine/weights/train
+            git commit -qm "bg-eval: ${{ matrix.net }} part ${{ matrix.part }}" || exit 0
+            git push -q origin HEAD:bg-train && exit 0
+            sleep $((i * 4 + ${{ matrix.part }}))
+          done
+          exit 1

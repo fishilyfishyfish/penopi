@@ -1,0 +1,17 @@
+config: TrainConfig { inputs: 221, hidden: 256, games: 8000000, lambda: 0.7, lr_start: 0.02, lr_end: 0.001, explore: 0.0, threads: 4, games_per_thread: 4, seed: 1 }, eval_every=500000, eval_pairs=1000, out=/tmp/h256-8m.bin, init=None
+games  500000     914s  lr 0.0188  loss 0.1853  vs hand: ppg +0.404 ± 0.029, wins 64.5%
+games 1000000    1841s  lr 0.0176  loss 0.1836  vs hand: ppg +0.413 ± 0.029, wins 64.6%
+games 1500000    2765s  lr 0.0164  loss 0.1838  vs hand: ppg +0.399 ± 0.029, wins 63.3%
+games 2000000    3692s  lr 0.0153  loss 0.1847  vs hand: ppg +0.422 ± 0.030, wins 64.1%
+games 2500000    4618s  lr 0.0141  loss 0.1846  vs hand: ppg +0.500 ± 0.029, wins 67.8%
+games 3000000    5547s  lr 0.0129  loss 0.1859  vs hand: ppg +0.458 ± 0.030, wins 66.5%
+games 3500000    6471s  lr 0.0117  loss 0.1855  vs hand: ppg +0.462 ± 0.028, wins 66.5%
+games 4000000    7398s  lr 0.0105  loss 0.1860  vs hand: ppg +0.499 ± 0.029, wins 67.5%
+games 4500000    8327s  lr 0.0093  loss 0.1867  vs hand: ppg +0.472 ± 0.030, wins 66.4%
+games 5000000    9249s  lr 0.0081  loss 0.1862  vs hand: ppg +0.460 ± 0.030, wins 65.8%
+games 5500000   10179s  lr 0.0069  loss 0.1876  vs hand: ppg +0.453 ± 0.029, wins 64.7%
+games 6000000   11105s  lr 0.0058  loss 0.1871  vs hand: ppg +0.478 ± 0.029, wins 65.7%
+games 6500000   12034s  lr 0.0046  loss 0.1884  vs hand: ppg +0.457 ± 0.029, wins 65.3%
+games 7000000   12962s  lr 0.0034  loss 0.1884  vs hand: ppg +0.503 ± 0.029, wins 67.0%
+games 7500000   13895s  lr 0.0022  loss 0.1897  vs hand: ppg +0.486 ± 0.029, wins 67.2%
+games 8000000   14828s  lr 0.0010  loss 0.1903  vs hand: ppg +0.504 ± 0.029, wins 67.5%

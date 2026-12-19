@@ -50,7 +50,7 @@ shared/
   glyphs.js            말 이름 글자를 SVG 선으로(tools/glyphs.py가 만듦): 폰트가 안 떠도 똑같이 보인다
   offline.js           서비스 워커 등록
 backgammon/ breakthrough/ draughts/ chess/ gomoku/ morris/ morris6/ morris12/ oware/ reversi/ dots/ go/ janggi/ yukgak/ shogi/ ttt9/ konane/ surakarta/ hnefatafl/   게임마다: index.html(얇음), game.js, worker.js, lines.js, game.css, thumb.svg
-  backgammon/engine/         backgammon-palamedes engine/ 그대로 (06492c2), backgammon/rust-toolchain.toml도
+  backgammon/engine/         backgammon-palamedes engine/ (06492c2)에서 가져옴. 2026-12-19부터 신경망 가중치(`weights/td.bin`)만 다르다(아래 "백개먼 신경망 재학습"). backgammon/rust-toolchain.toml도
   breakthrough/engine.js     이 레포에서 새로 만든 엔진(순수 JS, 알파베타). 아래 "브레이크스루 엔진"
   draughts/engine.js         이 레포에서 새로 만든 엔진(순수 JS, 알파베타). 아래 "국제 드래프트 엔진"
   chess/engine.js            이 레포에서 새로 만든 엔진(순수 JS, 알파베타). 아래 "체스 엔진"
@@ -213,6 +213,18 @@ tools/
 - 검증(`tools/verify-engines.mjs`, 2026-11-12): 원래 레포를 그 레포 방식대로 빌드한 WASM은 이 레포 빌드와 **바이트 단위로 같다.**
   무작위 대국 국면에서 백개먼 6국면
   (팔라메데스 수, 2수 상위 3개 에퀴티, 큐브 판단)이 모두 같았다.
+  2026-12-19에 가중치를 바꿨으니 이제는 같지 않다(코드는 같고 `weights/td.bin`만 다름).
+- **백개먼 신경망 재학습(2026-12-19, 사용자 요청)**: 원래 레포와 같은 TD(λ) 자기대국(221 입력, 은닉 128, λ 0.7)을 200만 판 대신
+  1,000만 판(학습률 0.02 → 0.001) 돌린 가중치로 바꿨다. 크기·속도는 그대로(3수 결정 네이티브 평균 0.21초, 최대 1.19초로 예전과 같음).
+  학습은 GitHub Actions(`bg-train` 브랜치의 `.github/workflows/bg-train.yml`, 4코어 2.7시간)에서 했다. main에는 학습 도구를 넣지 않았다.
+  - 예전 가중치와 미러 대국(큐브 없음): 1수 4만 판 +0.024 ± 0.006 ppg, 2수 5000판 +0.048 ± 0.017, **3수(사이트 설정) 4000판 +0.048 ± 0.018**.
+  - gnubg 2-ply와(큐브 없음, 같은 시드 1000판): 새 가중치 3수 −0.076 ± 0.038, 예전 −0.054 ± 0.039. 오차 안이라 gnubg로는 차이를 못 봤다.
+  - 큐브 채점(`cube_check 4000 2 0 0 0.03 777`, 국면은 각 망의 자기대국이라 같은 국면은 아님): 접촉 더블 쪽 손실 0.0018 그대로,
+    접촉 받기 쪽 0.0055 → 0.0037(가운데), 0.0068 → 0.0045(소유). 레이스 받기 쪽은 0.0010 → 0.0027(국면 적음). `CONTACT_ND_ADJ`는 그대로.
+  - 같이 해 봤지만 안 넣은 것: 은닉 256·800만 판(1수 +0.039, 2수 +0.046이었지만 3수 4000판 +0.026 ± 0.018로 오차 안, 25% 느림),
+    예전 가중치에서 600만 판 이어 학습(1수 +0.014), 접촉 국면 22.5만 개를 예전 망 1수 롤아웃(324번)으로 채점해 이어 학습
+    (1수 4만 판 −0.019~+0.004, 같은 망이 굴린 롤아웃이라 새 정보가 없었다고 봄).
+  - 봇 난이도(`weights/bots.json`의 레이팅)는 예전 가중치로 맞춘 값이다. 봇도 같은 신경망을 쓰니 레이팅이 조금 달라졌을 수 있다(재지 않음).
 
 ## 브레이크스루 엔진 (2026-11-12, 사용자 요청으로 새로 만듦)
 

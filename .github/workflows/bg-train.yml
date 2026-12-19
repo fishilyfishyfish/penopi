@@ -1,0 +1,53 @@
+# Backgammon net retraining (experiment). Runs only on the bg-train branch; the results are committed back to it
+# under backgammon/engine/weights/train/. Nothing here touches main or the site.
+name: Backgammon training
+
+on:
+  push:
+    branches: [bg-train]
+    paths: ['.github/workflows/bg-train.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  train:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: h128-10m
+            args: games=10000000 hidden=128 ext=2 lr=0.02 lr_end=0.001
+          - name: h256-8m
+            args: games=8000000 hidden=256 ext=2 lr=0.02 lr_end=0.001
+          - name: cont-6m
+            args: games=6000000 init=weights/td.bin lr=0.005 lr_end=0.0005
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust
+        run: cd backgammon && (rustup show active-toolchain || rustup toolchain install)
+      - name: Build
+        run: cd backgammon/engine && cargo build --release --example train
+      - name: Train
+        run: |
+          cd backgammon/engine
+          nproc
+          timeout 18600 ./target/release/examples/train ${{ matrix.args }} threads=4 eval_every=500000 eval_pairs=1000 \
+            out=/tmp/${{ matrix.name }}.bin | tee /tmp/${{ matrix.name }}.log || true
+      - name: Save
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3 4 5 6; do
+            git fetch -q origin bg-train && git reset -q --hard origin/bg-train
+            mkdir -p backgammon/engine/weights/train
+            cp /tmp/${{ matrix.name }}.bin /tmp/${{ matrix.name }}.log backgammon/engine/weights/train/ 2>/dev/null || true
+            git add backgammon/engine/weights/train
+            git commit -qm "bg-train: ${{ matrix.name }}" || exit 0
+            git push -q origin HEAD:bg-train && exit 0
+            sleep $((i * 7))
+          done
+          exit 1

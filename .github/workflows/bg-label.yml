@@ -1,0 +1,44 @@
+# Backgammon rollout labels (experiment): contact positions from self-play, each labelled with a 324-trial rollout
+# played by the current net. Runs only on the bg-train branch; files go to backgammon/engine/weights/train/.
+name: Backgammon rollout labels
+
+on:
+  push:
+    branches: [bg-train]
+    paths: ['.github/workflows/bg-label.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  label:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust
+        run: cd backgammon && (rustup show active-toolchain || rustup toolchain install)
+      - name: Label
+        run: |
+          cd backgammon/engine
+          cargo build --release --example rollout_train
+          ./target/release/examples/rollout_train label n=25000 trials=324 seed=${{ matrix.part }}0 threads=4 \
+            out=/tmp/ro-${{ matrix.part }}.bin
+      - name: Save
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3 4 5 6 7 8; do
+            git fetch -q origin bg-train && git reset -q --hard FETCH_HEAD
+            mkdir -p backgammon/engine/weights/train
+            cp /tmp/ro-${{ matrix.part }}.bin backgammon/engine/weights/train/
+            git add backgammon/engine/weights/train
+            git commit -qm "bg-label: part ${{ matrix.part }}" || exit 0
+            git push -q origin HEAD:bg-train && exit 0
+            sleep $((i * 5 + ${{ matrix.part }}))
+          done
+          exit 1

@@ -1,0 +1,1 @@
+nn:weights/train/e3-warm-6m.bin@3 vs nn@3: 1000 games (500 mirror pairs), nn:weights/train/e3-warm-6m.bin@3 wins 50.4%, ppg +0.032 ± 0.032 (1σ), gammons 146/124, 4500.5s

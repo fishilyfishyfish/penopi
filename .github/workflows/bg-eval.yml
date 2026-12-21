@@ -1,4 +1,5 @@
 # Backgammon: 3-ply mirror matches, retrained nets vs the current one (experiment, bg-train branch only).
+# Seeds: part*100000 so the parts do not overlap (games with seed s..s+499 are deterministic; earlier 101/201/... overlapped).
 name: Backgammon 3-ply check
 
 on:
@@ -26,7 +27,7 @@ jobs:
         run: |
           cd backgammon/engine
           cargo build --release --example match
-          ./target/release/examples/match nn:weights/train/${{ matrix.net }}.bin@3 nn@3 500 ${{ matrix.part }}01 | tee /tmp/m3-${{ matrix.net }}-${{ matrix.part }}.txt
+          ./target/release/examples/match nn:weights/train/${{ matrix.net }}.bin@3 nn@3 500 ${{ matrix.part }}00000 | tee /tmp/m3-${{ matrix.net }}-${{ matrix.part }}.txt
       - name: Save
         run: |
           git config user.name "github-actions[bot]"

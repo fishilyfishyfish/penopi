@@ -18,12 +18,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: e3-h128-10m
-            args: games=10000000 hidden=128 ext=3 lr=0.02 lr_end=0.001
-          - name: e3-h128-10m-s2
-            args: games=10000000 hidden=128 ext=3 lr=0.02 lr_end=0.001 seed=2
-          - name: e3-warm-6m
-            args: games=6000000 init=weights/train/ext3-init.bin lr=0.01 lr_end=0.0005
+          - name: e2-warm-6m
+            args: games=6000000 init=weights/td.bin lr=0.01 lr_end=0.0005
     steps:
       - uses: actions/checkout@v4
       - name: Rust

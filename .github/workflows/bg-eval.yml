@@ -12,11 +12,11 @@ permissions:
 jobs:
   match:
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 340
     strategy:
       fail-fast: false
       matrix:
-        net: [h128-10m, h256-8m]
+        net: [e3-warm-6m]
         part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4

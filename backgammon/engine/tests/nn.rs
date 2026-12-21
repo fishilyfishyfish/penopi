@@ -246,3 +246,30 @@ fn extended_encoding_2() {
     // 6이 하나라도(11) + 5-1(15 또는 19 경유, 19 안 막힘: 2) + 4-2(16 또는 18 경유, 16 안 막힘: 2) + 2-2(16·18 막힘: 0) + 3-3(17 막힘: 0) = 15
     assert!((get(&x, 2) - 15.0 / 36.0).abs() < 1e-6);
 }
+
+#[test]
+fn extended_encoding_3() {
+    use palamedes::nn::{INPUTS_EXT2, INPUTS_EXT3, encode_ext2, encode_ext3};
+    for (b, s) in random_positions(300, 11) {
+        let x = encode_ext3(&b, s);
+        assert_eq!(x, encode_ext3(&b.swapped(), s.opp()));
+        assert!(
+            x.iter()
+                .all(|&(i, v)| (i as usize) < INPUTS_EXT3 && v > 0.0 && v.is_finite() && v < 5.0)
+        );
+        // 손 특징 2의 값은 그대로 들어 있다(진영마다 12개 뒤에 10개가 끼므로 자리만 다름).
+        let x2 = encode_ext2(&b, s);
+        for &(i, v) in &x2 {
+            let i = i as usize;
+            let j = if i < INPUTS {
+                i
+            } else if i == INPUTS_EXT2 - 1 {
+                INPUTS_EXT3 - 1
+            } else {
+                let (k, r) = ((i - INPUTS) / 12, (i - INPUTS) % 12);
+                INPUTS + k * 22 + r
+            };
+            assert!(x.contains(&(j as u16, v)), "missing ext2 input {i} -> {j}");
+        }
+    }
+}

@@ -14,6 +14,12 @@
 //! 갇힘 정도(내 15..=24 포인트에서 앞 12칸의 상대 포인트를 지나는 굴림의 최솟값/36), 가장 뒤 앵커((p − 18)/6),
 //! 접촉이 끝날 때까지 필요한 핍/100, 바에 말이 있으면 한 말이 못 들어올 확률((상대 홈 포인트/6)²)] + 레이스면 1.
 //! gnubg 입력 설명(공개 문서)의 개념을 참고해 직접 구현했다(코드는 쓰지 않음).
+//!
+//! 확장 입력 3(241개 = 221 + 20, `encode_ext3`, 2026-12): 손 특징 2 뒤에 진영마다 10개를 더한다
+//! [앞쪽 앵커(상대 홈 안에서 가장 앞선 내 앵커, (25 − p)/6), 실제 갇힘(내 7..=25 말이 있는 칸 중 가장 나쁜 탈출 굴림/36),
+//! 그 제곱, 손 특징 2의 갇힘 제곱, 움직일 수 있는 말(눈 1..6마다 그 눈으로 움직일 수 있는 말 수 합/90),
+//! 여유 핍(홈 밖 포인트의 남는 말·블롯이 홈까지 가는 핍/100), 뒤쪽 퍼짐(평균보다 뒤에 있는 말의 거리 제곱 평균/100),
+//! 상대 홈 안 앵커 둘 이상이면 1, 앵커 하나에 19..=25 말 넷 이상이면 1, 내 1..=3 포인트 말/15].
 //! 가중치 파일의 입력 수로 어느 인코딩인지 정한다(`Net::encode`).
 
 // 행렬 인덱스를 직접 쓰는 편이 순전파·역전파 식과 대응이 잘 보인다.
@@ -31,6 +37,9 @@ const EXT_PER_SIDE: usize = 6;
 /// 손 특징 2를 더한 입력 수.
 pub const INPUTS_EXT2: usize = INPUTS + 2 * EXT2_PER_SIDE + 1;
 const EXT2_PER_SIDE: usize = 12;
+/// 손 특징 3을 더한 입력 수(손 특징 2 + 진영마다 10개; 레이스 표시는 맨 끝).
+pub const INPUTS_EXT3: usize = INPUTS + 2 * EXT3_PER_SIDE + 1;
+const EXT3_PER_SIDE: usize = EXT2_PER_SIDE + 10;
 pub const OUTPUTS: usize = 5;
 const PER_SIDE: usize = 98;
 const MAGIC: &[u8; 4] = b"PNN1";
@@ -323,6 +332,97 @@ pub fn encode_ext2(b: &Board, on_roll: Side) -> Sparse {
     x
 }
 
+/// 확장 입력 3: 손 특징 2(같은 값, 자리만 다름) + 진영마다 10개(모듈 설명).
+pub fn encode_ext3(b: &Board, on_roll: Side) -> Sparse {
+    let x2 = encode_ext2(b, on_roll);
+    let mut x: Sparse = Vec::with_capacity(x2.len() + 20);
+    for &(i, v) in &x2 {
+        let i = i as usize;
+        if i < INPUTS {
+            x.push((i as u16, v));
+        } else if i < INPUTS + 2 * EXT2_PER_SIDE {
+            let (k, j) = ((i - INPUTS) / EXT2_PER_SIDE, (i - INPUTS) % EXT2_PER_SIDE);
+            x.push(((INPUTS + k * EXT3_PER_SIDE + j) as u16, v));
+        }
+    }
+    for (k, s) in [on_roll, on_roll.opp()].into_iter().enumerate() {
+        let me = &b.pos[s.idx()];
+        let op = &b.pos[s.opp().idx()];
+        // 손 특징 2의 갇힘(15..=24 기준, 9번째 값)은 다시 세지 않고 가져온다. 실제 갇힘은 내 말이 있는 칸만 센다.
+        let c = x2
+            .iter()
+            .find(|&&(i, _)| i as usize == INPUTS + k * EXT2_PER_SIDE + 8)
+            .map_or(0.0, |e| e.1);
+        let acontain = (7..=BAR).filter(|&p| me[p] > 0).map(|p| escapes_from(p, op)).min().unwrap_or(36);
+        let fwd = (19..=24).find(|&p| me[p] >= 2).map_or(0, |p| 25 - p);
+        let anchors = (19..=24).filter(|&p| me[p] >= 2).count();
+        let back_men: u32 = (19..=BAR).map(|p| me[p] as u32).sum();
+        // 눈 d로 움직일 수 있는 내 말: 바에 말이 있으면 바 말만. 도착 칸에 상대 포인트가 없어야 한다(베어오프는 셈에서 뺌).
+        let open = |t: usize| op[25 - t] < 2;
+        let mut mob = 0u32;
+        for d in 1..=6usize {
+            if me[BAR] > 0 {
+                if open(BAR - d) {
+                    mob += me[BAR] as u32;
+                }
+            } else {
+                for p in (d + 1)..=24 {
+                    if me[p] > 0 && open(p - d) {
+                        mob += me[p] as u32;
+                    }
+                }
+            }
+        }
+        let freepip: u32 = (7..=24)
+            .map(|p| {
+                let n = me[p] as u32;
+                let spare = if n == 1 { 1 } else { n.saturating_sub(2) };
+                spare * (p as u32 - 6)
+            })
+            .sum::<u32>()
+            + me[BAR] as u32 * 19;
+        let (cnt, sum) = (1..=BAR).fold((0u32, 0u32), |(c, t), p| (c + me[p] as u32, t + me[p] as u32 * p as u32));
+        let moment2 = if cnt > 0 {
+            let mean = sum as f32 / cnt as f32;
+            let (mut m, mut n) = (0f32, 0u32);
+            for p in 1..=BAR {
+                let d = p as f32 - mean;
+                if d > 0.0 && me[p] > 0 {
+                    m += me[p] as f32 * d * d;
+                    n += me[p] as u32;
+                }
+            }
+            if n > 0 { m / n as f32 } else { 0.0 }
+        } else {
+            0.0
+        };
+        let crunch: u32 = (1..=3).map(|p| me[p] as u32).sum();
+        let ac = acontain as f32 / 36.0;
+        let vals = [
+            fwd as f32 / 6.0,
+            ac,
+            ac * ac,
+            c * c,
+            mob as f32 / 90.0,
+            freepip as f32 / 100.0,
+            moment2 / 100.0,
+            if anchors >= 2 { 1.0 } else { 0.0 },
+            if anchors == 1 && back_men >= 4 { 1.0 } else { 0.0 },
+            crunch as f32 / 15.0,
+        ];
+        let base = INPUTS + k * EXT3_PER_SIDE + EXT2_PER_SIDE;
+        for (j, v) in vals.into_iter().enumerate() {
+            if v != 0.0 {
+                x.push(((base + j) as u16, v));
+            }
+        }
+    }
+    if crate::eval::is_race(b) {
+        x.push(((INPUTS_EXT3 - 1) as u16, 1.0));
+    }
+    x
+}
+
 #[inline]
 fn sigmoid(z: f32) -> f32 {
     1.0 / (1.0 + (-z).exp())
@@ -349,7 +449,7 @@ impl Net {
 
     pub fn with_inputs(inputs: usize, hidden: usize, seed: u64) -> Net {
         assert!(
-            [INPUTS, INPUTS_EXT, INPUTS_EXT2].contains(&inputs),
+            [INPUTS, INPUTS_EXT, INPUTS_EXT2, INPUTS_EXT3].contains(&inputs),
             "inputs"
         );
         let mut rng = crate::rng::Rng::new(seed);
@@ -372,6 +472,7 @@ impl Net {
         match self.inputs {
             INPUTS_EXT => encode_ext(b, on_roll),
             INPUTS_EXT2 => encode_ext2(b, on_roll),
+            INPUTS_EXT3 => encode_ext3(b, on_roll),
             _ => encode(b, on_roll),
         }
     }
@@ -484,7 +585,7 @@ impl Net {
             r.read_exact(&mut b)?;
             *d = u32::from_le_bytes(b) as usize;
         }
-        let inputs_ok = [INPUTS, INPUTS_EXT, INPUTS_EXT2].contains(&dims[0]);
+        let inputs_ok = [INPUTS, INPUTS_EXT, INPUTS_EXT2, INPUTS_EXT3].contains(&dims[0]);
         if !inputs_ok || dims[2] != OUTPUTS || dims[1] == 0 || dims[1] > 4096 {
             return Err(bad("dimension mismatch"));
         }

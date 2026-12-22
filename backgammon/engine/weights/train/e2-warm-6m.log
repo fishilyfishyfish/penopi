@@ -1,0 +1,13 @@
+config: TrainConfig { inputs: 196, hidden: 128, games: 6000000, lambda: 0.7, lr_start: 0.01, lr_end: 0.0005, explore: 0.0, threads: 4, games_per_thread: 4, seed: 1 }, eval_every=500000, eval_pairs=1000, out=/tmp/e2-warm-6m.bin, init=Some("weights/td.bin")
+games  500000     964s  lr 0.0092  loss 0.1844  vs hand: ppg +0.471 ± 0.030, wins 66.0%
+games 1000000    1929s  lr 0.0084  loss 0.1848  vs hand: ppg +0.473 ± 0.029, wins 66.1%
+games 1500000    2896s  lr 0.0076  loss 0.1850  vs hand: ppg +0.476 ± 0.029, wins 67.8%
+games 2000000    3863s  lr 0.0068  loss 0.1855  vs hand: ppg +0.460 ± 0.029, wins 66.8%
+games 2500000    4827s  lr 0.0060  loss 0.1862  vs hand: ppg +0.456 ± 0.030, wins 65.1%
+games 3000000    5790s  lr 0.0053  loss 0.1865  vs hand: ppg +0.483 ± 0.029, wins 67.2%
+games 3500000    6755s  lr 0.0045  loss 0.1869  vs hand: ppg +0.472 ± 0.028, wins 67.0%
+games 4000000    7721s  lr 0.0037  loss 0.1876  vs hand: ppg +0.458 ± 0.030, wins 66.1%
+games 4500000    8690s  lr 0.0029  loss 0.1884  vs hand: ppg +0.463 ± 0.030, wins 66.6%
+games 5000000    9662s  lr 0.0021  loss 0.1887  vs hand: ppg +0.456 ± 0.030, wins 65.8%
+games 5500000   10633s  lr 0.0013  loss 0.1893  vs hand: ppg +0.478 ± 0.030, wins 66.4%
+games 6000000   11602s  lr 0.0005  loss 0.1898  vs hand: ppg +0.511 ± 0.029, wins 67.7%
